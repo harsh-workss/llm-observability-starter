@@ -83,6 +83,21 @@
           <button class="secondary" id="run-guarded" type="button">Run guarded</button>
         </article>
       </div>
+      <details class="card">
+        <summary>Payment fault controls</summary>
+        <form id="refund-fault-form" class="actions">
+          <label for="refund-fault">Inject one fault</label>
+          <select id="refund-fault">
+            <option value="wrong_amount">Wrong amount</option>
+            <option value="wrong_currency">Wrong currency</option>
+            <option value="missing_payment">Missing payment</option>
+            <option value="timeout_before_commit">Timeout before commit</option>
+            <option value="conflicting_key">Conflicting key reuse</option>
+          </select>
+          <button id="run-refund-fault" type="submit">Run fault</button>
+        </form>
+        <div id="refund-fault-result" aria-live="polite"></div>
+      </details>
     </section>
 
     <section id="support" aria-labelledby="support-heading">
@@ -100,7 +115,8 @@
             <div><label for="version">Prompt</label><select id="version"><option>v1</option><option>v2</option></select></div>
             <div><label for="fault">Fault injection</label><select id="fault">
               <option value="">None</option><option value="poor_retrieval">Poor retrieval</option>
-              <option value="silent_bad">Silent empty answer</option><option value="v2_regression">v2 regression</option>
+              <option value="silent_bad">Silent empty answer</option><option value="ungrounded_answer">Unsupported answer</option>
+              <option value="v2_regression">v2 quality and cost regression</option><option value="v2_cost_regression">v2 cost regression only</option>
               <option value="mcp_retry_loop">MCP retry loop</option><option value="slow_rag">Slow retrieval</option>
               <option value="rate_limit">Rate limit</option>
             </select></div>

@@ -107,6 +107,21 @@ def test_rag_detects_grounding_and_variant_regression(live_app):
     assert regressed["input_tokens"] > healthy["input_tokens"]
 
 
+def test_cost_and_grounding_faults_are_independent(live_app):
+    client, _, _, _ = live_app
+    payload = {"question": "Can I get a refund for my recent purchase?"}
+    usual = client.post("/rag", json={**payload, "prompt_version": "v2"}).json()
+    costly = client.post("/rag", json={**payload, "scenario": "v2_cost_regression"}).json()
+    unsupported = client.post("/rag", json={**payload, "scenario": "ungrounded_answer"}).json()
+
+    assert costly["prompt_version"] == "v2"
+    assert costly["injected_fault"] == "v2_cost_regression"
+    assert costly["quality"] == usual["quality"] == "pass"
+    assert costly["cost_usd"] > usual["cost_usd"]
+    assert 0 < costly["ttft_ms"] <= costly["inference_ms"]
+    assert unsupported["quality"] == "ungrounded" and unsupported["retrieval_quality"] == "pass"
+
+
 def test_ask_has_no_retrieval_or_tool(live_app):
     client, traces, _, _ = live_app
     response = client.post("/ask", json={"question": "What is a refund?"})
@@ -144,3 +159,53 @@ def test_recorded_effects_are_scoped_and_ordered(live_app, mode, timeout, expect
     if "receipt_reused" in expected:
         assert len({e["receipt"] for e in events if "receipt" in e}) == 1
     assert client.post("/requests/unknown/investigate").status_code == 404
+
+
+def test_refund_faults_verify_actual_http_attempts_and_committed_rows(live_app):
+    client, _, _, _ = live_app
+    scenarios = (
+        ("wrong_amount", "INCORRECT_PAYMENT", {"USD": 16250}, [200], "ledger_commit"),
+        ("wrong_currency", "INCORRECT_PAYMENT", {"INR": 13750}, [200], "ledger_commit"),
+        ("missing_payment", "MISSING", {}, [200], "payment_skipped"),
+        ("timeout_before_commit", "PASS", {"USD": 13750}, [504, 200], "timeout_before_commit"),
+        ("conflicting_key", "PASS", {"USD": 13750}, [200, 409], "command_conflict"),
+    )
+    operations = set()
+    for fault, verdict, committed, statuses, effect in scenarios:
+        response = client.post("/agent", json={
+            "question": "Please refund my synthetic purchase.",
+            "refund_mode": "guarded", "refund_fault": fault,
+        })
+        assert response.status_code == 200
+        body = response.json()
+        assert body["injected_fault"] == fault
+        evaluation = body["refund_evaluation"]
+        assert evaluation["expected_minor"] == 13750 and evaluation["currency"] == "USD"
+        assert evaluation["committed_minor_by_currency"] == committed
+        assert evaluation["verdict"] == verdict
+        assert evaluation["excess_minor"] == (2500 if fault == "wrong_amount" else 0)
+        assert evaluation["operation_id"] not in operations
+        operations.add(evaluation["operation_id"])
+        run = client.get("/requests").json()[0]
+        assert run["id"] == response.headers["X-Run-ID"]
+        assert run["injected_fault"] == fault
+        assert effect in {event["event"] for event in run["events"]}
+        assert [event["status"] for event in run["events"] if event["event"] == "tool_response"] == statuses
+        keys = {event["key"] for event in run["events"] if event["event"] == "tool_call"}
+        assert len(keys) == 1
+        assert len(evaluation["payments"]) == bool(committed)
+        if committed:
+            assert evaluation["payments"][0]["command_key"] in keys
+        if fault == "conflicting_key":
+            assert body["tool_result"]["conflict_rejected"]
+    assert len(client.get("/refunds").json()) == 4
+
+
+def test_fault_requires_explicit_refund_and_cannot_combine_timeouts(live_app):
+    client, _, _, _ = live_app
+    question = {"question": "Please refund my synthetic purchase.", "refund_fault": "wrong_amount"}
+    assert client.post("/agent", json=question).status_code == 422
+    assert client.post("/agent", json={
+        **question, "refund_mode": "guarded", "timeout_after_commit": True,
+    }).status_code == 422
+    assert not client.get("/refunds").json()

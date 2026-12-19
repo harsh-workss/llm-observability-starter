@@ -2,7 +2,9 @@
 
 const byId = (id) => document.getElementById(id);
 const refundModes = ["unguarded", "guarded"];
-const refundButtons = ["run-both","reset","normal", ...refundModes.map((mode) => `run-${mode}`)];
+const refundButtons = ["run-both", "reset", "normal", "run-refund-fault",
+  ...refundModes.map((mode) => `run-${mode}`)];
+const v2Faults = ["v2_regression", "v2_cost_regression"];
 const baseQuestion = "Can I get a refund for my recent purchase?";
 const grafana = new URL(`http://${location.hostname}:3000`);
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -72,8 +74,8 @@ function renderRefund(mode, run, row) {
   const holder = byId(mode+"-result");
   const totals = element("dl");
   for (const [name,value] of [
-    ["Outer HTTP", status+" OK"], ["Paid",money(paid(evaluation))],
-    ["Excess", money(evaluation.excess_minor)]
+    ["Outer HTTP", status+" OK"], ["Paid", committedAmounts(evaluation)],
+    ["Excess", money(evaluation.excess_minor, evaluation.currency)]
   ]) {
     const metric = element("div");
     metric.append(element("dt", name), element("dd", value));
@@ -160,19 +162,48 @@ async function refreshLedger() {
       const summary = element("summary", entry.operation_id.slice(0, 12));
       summary.title = entry.operation_id;
       receipts.append(summary);
-      entry.payments.forEach((payment) => receipts.append(element("code", payment.receipt)));
+      entry.payments.forEach((payment) => receipts.append(element("code",
+        `${payment.receipt} · ${payment.command_key} · ${money(payment.amount_minor, payment.currency)}`)));
       operation.append(receipts);
       const verdict = element("td");
       verdict.append(element("span", entry.verdict, `pill ${entry.verdict === "PASS" ? "good" : "bad"}`));
-      const total = entry.payments.reduce((amount, payment) => amount + payment.amount_minor, 0);
       tr.append(operation, verdict, element("td", entry.payments.length),
-        element("td", usd.format(total / 100)), element("td", usd.format(entry.excess_minor / 100)));
+        element("td", committedAmounts(entry)), element("td", money(entry.excess_minor, entry.currency)));
       return tr;
     });
     byId("ledger-rows").replaceChildren(...rows);
     message.textContent = entries.length ? "" : "No payments committed yet.";
   } catch (error) {
     message.textContent = `Ledger unavailable · ${error.message}`;
+  }
+}
+
+async function runRefundFault(event) {
+  event.preventDefault();
+  const output = byId("refund-fault-result");
+  const fault = byId("refund-fault").value;
+  setRefundButtons(true);
+  output.replaceChildren(element("p", "Submitting one synthetic refund…"));
+  try {
+    const run = await request("/agent", {
+      question: baseQuestion, refund_mode: "guarded", refund_fault: fault,
+    });
+    const { refund_evaluation: evaluation, tool_result: tool, mcp_calls: attempts } = run.result;
+    const { result: history } = await request("/requests");
+    const recording = history.find(row => row.id === run.id);
+    const verdict = element("span", evaluation.verdict, "pill " + (evaluation.verdict === "PASS" ? "good" : "bad"));
+    output.replaceChildren(verdict, element("p", `HTTP ${run.status} · ${attempts} attempts · ${evaluation.payments.length} payments`),
+      element("p", `Expected ${money(evaluation.expected_minor, evaluation.currency)} · Committed ${committedAmounts(evaluation)}`));
+    if (tool.conflict_rejected !== undefined) {
+      output.append(element("p", tool.conflict_rejected ? "The tool refused the conflicting command." : "The tool accepted conflicting data."));
+    }
+    if (recording) output.append(action("Replay recorded events", () => inspect(recording)));
+  } catch (error) {
+    output.replaceChildren(element("p", error.message));
+  } finally {
+    setRefundButtons(false);
+    refreshLedger();
+    refreshActivity();
   }
 }
 
@@ -185,7 +216,9 @@ function renderAnswer({ result, trace }) {
   if (result.injected_fault) card.append(element("p", "Injected fault / " + result.injected_fault));
   card.append(element("p", result.answer || "The model returned an empty answer."));
   const ttft = result.ttft_ms == null ? "unavailable" : `${Math.round(result.ttft_ms)} ms`;
-  card.append(element("p", `Answer ${result.quality} · Retrieval ${result.retrieval_quality} · ${result.tokens ?? "Unknown"} tokens · TTFT ${ttft}`));
+  const latency = result.inference_ms == null ? "unavailable" : `${Math.round(result.inference_ms)} ms`;
+  card.append(element("p", `Answer ${result.quality} · Retrieval ${result.retrieval_quality}`));
+  card.append(element("p", `Input ${result.input_tokens ?? "—"} tokens · Output ${result.output_tokens ?? "—"} tokens · TTFT ${ttft} · Inference ${latency}`));
   if (result.expected_source) card.append(element("p", "Expected " + result.expected_source + " / " + result.expected_facts.join(" + ")));
   if (result.cost_usd != null) card.append(element("p", "Estimated $" + result.cost_usd.toFixed(6) + " / INR " + result.cost_inr.toFixed(5)));
   if (result.sources?.length) card.append(element("p", `Sources ${result.sources.join(", ")}`));
@@ -214,7 +247,7 @@ async function supportQuery(compare) {
   try {
     const runs = await Promise.allSettled(versions.map((prompt_version) => request(route, {
       question, prompt_version,
-      scenario: scenario === "v2_regression" && prompt_version === "v1" && compare ? null : scenario || null,
+      scenario: v2Faults.includes(scenario) && prompt_version === "v1" && compare ? null : scenario || null,
     })));
     resultArea.replaceChildren(...runs.map(run => run.status === "fulfilled" ? renderAnswer(run.value) : element("p", run.reason.message)));
   } catch (error) {
@@ -252,6 +285,7 @@ async function initialize() {
 }
 
 byId("run-both").addEventListener("click", () => runRefunds(refundModes));
+byId("refund-fault-form").addEventListener("submit", runRefundFault);
 refundModes.forEach((mode) => byId(`run-${mode}`).addEventListener("click", () => runRefunds([mode])));
 byId("refresh-ledger").addEventListener("click", refreshLedger);
 byId("fixture").addEventListener("change", ({ target }) => {
@@ -339,9 +373,9 @@ async function refreshActivity() {
 function alignControls() {
   const fault = byId("fault").value;
   byId("route").disabled = fault === "mcp_retry_loop";
-  if (["poor_retrieval","slow_rag","v2_regression"].includes(fault)) byId("route").value = "/rag";
+  if (["poor_retrieval", "slow_rag", ...v2Faults].includes(fault)) byId("route").value = "/rag";
   if (byId("route").disabled) byId("route").value = "/agent";
-  byId("version").disabled = fault === "v2_regression";
+  byId("version").disabled = v2Faults.includes(fault);
   if (byId("version").disabled) byId("version").value = "v2";
 }
 byId("fault").onchange = alignControls;

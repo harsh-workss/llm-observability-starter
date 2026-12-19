@@ -10,6 +10,8 @@ from uuid import uuid4
 DEMO_AMOUNT_MINOR = 13_750
 DEMO_CURRENCY = "USD"
 RefundMode = Literal["unguarded", "guarded"]
+ToolRefundFault = Literal["wrong_amount", "wrong_currency", "missing_payment", "timeout_before_commit"]
+RefundFault = ToolRefundFault | Literal["conflicting_key"]
 RefundVerdict = Literal["PASS", "DUPLICATE", "MISSING", "INCORRECT_PAYMENT"]
 
 
@@ -19,6 +21,7 @@ class Payment:
     operation_id: str
     amount_minor: int
     currency: str
+    command_key: str
 
 
 @dataclass(frozen=True)
@@ -26,6 +29,9 @@ class RefundEvaluation:
     verdict: RefundVerdict
     payments: tuple[Payment, ...]
     excess_minor: int
+    expected_minor: int
+    currency: str
+    committed_minor_by_currency: dict[str, int]
 
 
 class CommandConflict(Exception):
@@ -62,7 +68,7 @@ class RefundLedger:
                 (command_key, proposed_receipt, operation_id, amount_minor, currency),
             )
             row = connection.execute(
-                "SELECT receipt, operation_id, amount_minor, currency "
+                "SELECT receipt, operation_id, amount_minor, currency, command_key "
                 "FROM refund_payments WHERE command_key = ?",
                 (command_key,),
             ).fetchone()
@@ -77,7 +83,7 @@ class RefundLedger:
     def payments_for(self, operation_id: str) -> tuple[Payment, ...]:
         with closing(sqlite3.connect(self.path)) as connection:
             rows = connection.execute(
-                "SELECT receipt, operation_id, amount_minor, currency "
+                "SELECT receipt, operation_id, amount_minor, currency, command_key "
                 "FROM refund_payments WHERE operation_id = ? ORDER BY rowid",
                 (operation_id,),
             )
@@ -92,7 +98,7 @@ class RefundLedger:
                     FROM refund_payments GROUP BY operation_id
                     ORDER BY last_payment DESC LIMIT ?
                 )
-                SELECT receipt, payment.operation_id, amount_minor, currency
+                SELECT receipt, payment.operation_id, amount_minor, currency, command_key
                 FROM recent JOIN refund_payments AS payment USING (operation_id)
                 ORDER BY recent.last_payment DESC, payment.rowid
             """, (limit,)):
@@ -115,8 +121,10 @@ def evaluate_payments(
     expected_minor: int = DEMO_AMOUNT_MINOR,
     currency: str = DEMO_CURRENCY,
 ) -> RefundEvaluation:
-    total_minor = sum(payment.amount_minor for payment in payments if payment.currency == currency)
-    excess_minor = max(0, total_minor - expected_minor)
+    committed: dict[str, int] = {}
+    for payment in payments:
+        committed[payment.currency] = committed.get(payment.currency, 0) + payment.amount_minor
+    excess_minor = max(0, committed.get(currency, 0) - expected_minor)
     if not payments:
         verdict: RefundVerdict = "MISSING"
     elif len(payments) > 1:
@@ -125,4 +133,4 @@ def evaluate_payments(
         verdict = "INCORRECT_PAYMENT"
     else:
         verdict = "PASS"
-    return RefundEvaluation(verdict, payments, excess_minor)
+    return RefundEvaluation(verdict, payments, excess_minor, expected_minor, currency, committed)

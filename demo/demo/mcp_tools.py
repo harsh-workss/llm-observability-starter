@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from .refunds import CommandConflict, DEMO_AMOUNT_MINOR, DEMO_CURRENCY
+from .refunds import CommandConflict, DEMO_AMOUNT_MINOR, DEMO_CURRENCY, ToolRefundFault
 from .telemetry import capture, ObservedRoute, get_signals
 
 router = APIRouter(prefix="/mcp/tools", tags=["MCP Tools"], route_class=ObservedRoute)
@@ -87,6 +87,7 @@ class RefundCommand(BaseModel):
     operation_id: uuid.UUID
     command_key: uuid.UUID
     timeout_after_commit: bool = False
+    fault: ToolRefundFault | None = None
 
 
 @router.post("/refund_payment")
@@ -94,13 +95,29 @@ def refund_payment(command: RefundCommand, request: Request) -> dict[str, Any]:
     ledger = request.app.state.refund_ledger
     signals = get_signals()
     with signals.span("mcp.tool.execute", {"mcp.tool.name": "refund_payment"}) as tool_span:
+        if command.fault == "timeout_before_commit":
+            capture("timeout_before_commit", status=504)
+            tool_span.add_event("refund.timeout_before_commit")
+            signals.evidence("refund_timeout_before_commit", warning=True, tool="refund_payment")
+            raise HTTPException(504, "Injected deadline before payment commit")
+        if command.fault == "missing_payment":
+            capture("payment_skipped")
+            tool_span.add_event("refund.payment_skipped")
+            signals.evidence("refund_payment_skipped", warning=True, tool="refund_payment")
+            return {"accepted": True, "receipt": None, "receipt_reused": False}
+
+        amount = DEMO_AMOUNT_MINOR + 2_500 if command.fault == "wrong_amount" else DEMO_AMOUNT_MINOR
+        currency = "INR" if command.fault == "wrong_currency" else DEMO_CURRENCY
         with signals.span("refund.ledger.write") as write_span:
             try:
                 payment, created = ledger.commit(
                     str(command.command_key), str(command.operation_id),
-                    DEMO_AMOUNT_MINOR, DEMO_CURRENCY,
+                    amount, currency,
                 )
             except CommandConflict:
+                capture("command_conflict", key=str(command.command_key), status=409)
+                write_span.add_event("refund.command_conflict")
+                signals.evidence("refund_command_conflict", warning=True, tool="refund_payment")
                 raise HTTPException(409, "Conflicting synthetic refund command") from None
             event = "ledger_commit" if created else "receipt_reused"
             capture(event, key=str(command.command_key), receipt=payment.receipt,

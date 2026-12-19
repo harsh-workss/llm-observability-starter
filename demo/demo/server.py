@@ -26,7 +26,7 @@ from .groq_inference import groq_model, infer_with_groq
 from .mcp_tools import router as mcp_router
 from .observations import dimensions, record_answer, record_inference, record_retrieval
 from .quality import CASES, find_case
-from .refunds import DEMO_AMOUNT_MINOR, DEMO_CURRENCY, RefundLedger, RefundMode, evaluate_payments, evaluate_refund
+from .refunds import DEMO_CURRENCY, RefundFault, RefundLedger, RefundMode, evaluate_payments, evaluate_refund
 from .telemetry import (ObservedRoute, TOOLS, capture, get_signals, recent_requests,
                         recording_id, route_label)
 
@@ -99,7 +99,8 @@ class AskRequest(BaseModel):
     phone: str = "+91-9876543210"
     pan: str = "ABCDE1234F"
     scenario: Literal[
-        "slow_rag", "poor_retrieval", "rate_limit", "mcp_retry_loop", "silent_bad", "v2_regression"
+        "slow_rag", "poor_retrieval", "rate_limit", "mcp_retry_loop", "silent_bad",
+        "ungrounded_answer", "v2_regression", "v2_cost_regression",
     ] | None = None
 
 
@@ -109,6 +110,7 @@ class AgentRequest(AskRequest):
     refund_mode: RefundMode | None = None
     operation_id: UUID | None = None
     timeout_after_commit: bool = False
+    refund_fault: RefundFault | None = None
 
 
 class ChaosRequest(BaseModel):
@@ -122,8 +124,12 @@ VALID_CHAOS_PROFILES = {
     "rate_limit",
     "mcp_retry_loop",
     "silent_bad",
+    "ungrounded_answer",
     "v2_regression",
+    "v2_cost_regression",
 }
+
+V2_FAULTS = frozenset({"v2_regression", "v2_cost_regression"})
 
 def fake_embedding(text: str, dimensions: int = 128) -> list[float]:
     """Generate a deterministic local embedding for offline retrieval."""
@@ -406,9 +412,9 @@ async def answer_question(
                       "or claim to have taken action.\n\nCustomer question: " + request.question)
         else:
             prompt = construct_prompt(request.question, documents, version)
+        if scenario in V2_FAULTS and version == "v2":
+            prompt = ("Use only the supplied support policy. " * 190) + prompt
         capture("prompt", version=version, characters=len(prompt))
-        if scenario == "v2_regression" and version == "v2":
-            prompt = ("Repeat the applicable support policy in detail. " * 190) + prompt
         span.set_attribute("prompt.length_chars", len(prompt))
 
     model = {
@@ -430,19 +436,21 @@ async def answer_question(
             raise
         if scenario == "silent_bad":
             result["answer"] = ""
-        if scenario == "v2_regression" and version == "v2":
+        elif scenario == "ungrounded_answer":
+            result["answer"] = "All purchases are refundable indefinitely with instant settlement."
+        elif scenario == "v2_regression" and version == "v2":
             result["answer"] = "Your request has been processed. Please contact support."
         record_inference(result, version, LLM_MODE, started, FX_USD_INR)
         capture("inference", model=model, tokens=result.get("tokens"),
-                duration_ms=round((time.perf_counter() - started) * 1000))
-        if retrieval == "poor" and scenario not in {"silent_bad", "v2_regression"}:
+                duration_ms=result["inference_ms"])
+        if retrieval == "poor" and scenario not in {"silent_bad", "ungrounded_answer", "v2_regression"}:
             result["answer"] = "I could not find relevant information in the support policies. Please clarify the request or ask support."
 
     quality = "not applicable"
     case = None
-    if not general:
+    if not general or not result["answer"].strip():
         quality = record_answer(request.question, documents, result["answer"], version, LLM_MODE)
-        case = find_case(request.question)
+        case = find_case(request.question) if not general else None
         capture("answer_check", verdict=quality)
     return {
         **result, "documents": documents, "quality": quality, "retrieval_quality": retrieval,
@@ -507,6 +515,7 @@ async def execute_refund(
         "operation_id": str(operation_id),
         "command_key": str(uuid5(operation_id, "refund_payment")),
         "timeout_after_commit": request.timeout_after_commit,
+        "fault": request.refund_fault if request.refund_fault != "conflicting_key" else None,
     }
     attempts = 1
     signals = get_signals()
@@ -522,11 +531,24 @@ async def execute_refund(
         if request.refund_mode == "unguarded":
             payload["command_key"] = str(uuid4())
         payload["timeout_after_commit"] = False
+        payload["fault"] = None
         with signals.span("refund.attempt", {"mcp.attempt": attempts}):
             capture("retry", mode=request.refund_mode, key=payload["command_key"])
             signals.evidence("refund_retry", warning=True, **tags, attempt=attempts,
                              refund_mode=request.refund_mode)
             receipt = await execute_mcp_tool("refund_payment", payload)
+
+    if request.refund_fault == "conflicting_key":
+        attempts += 1
+        rejected = False
+        with signals.span("refund.conflict_check", {"mcp.attempt": attempts}):
+            try:
+                await execute_mcp_tool("refund_payment", {**payload, "fault": "wrong_amount"})
+            except HTTPException as error:
+                if error.status_code != 409:
+                    raise
+                rejected = True
+        receipt = {**receipt, "conflict_rejected": rejected}
 
     with signals.span("refund.evaluate") as span:
         evaluation = evaluate_refund(ledger, str(operation_id))
@@ -539,16 +561,16 @@ async def execute_refund(
         fields = {"refund_mode": request.refund_mode, "verdict": evaluation.verdict}
         signals.refunds.add(1, fields)
         if evaluation.excess_minor:
-            signals.excess_minor.add(evaluation.excess_minor, {"currency": "USD"})
-        if receipt["receipt_reused"] and attempts > 1:
+            signals.excess_minor.add(evaluation.excess_minor, {"currency": DEMO_CURRENCY})
+        if receipt["receipt_reused"] and attempts > 1 and any(
+            payment.receipt == receipt["receipt"] and payment.command_key == payload["command_key"]
+            for payment in evaluation.payments
+        ):
             signals.suppressed.add(1, tags)
         signals.evidence("refund_evaluated", warning=evaluation.verdict != "PASS",
                          **fields, route="/agent", payments=len(evaluation.payments),
-                         amount_minor=evaluation.excess_minor, currency="USD", attempts=attempts)
-    return receipt, attempts, {
-        "operation_id": str(operation_id), "expected_minor": DEMO_AMOUNT_MINOR,
-        "currency": DEMO_CURRENCY, **asdict(evaluation),
-    }
+                         amount_minor=evaluation.excess_minor, currency=DEMO_CURRENCY, attempts=attempts)
+    return receipt, attempts, {"operation_id": str(operation_id), **asdict(evaluation)}
 
 
 # ---------------------------------------------------------
@@ -633,7 +655,7 @@ def request_settings(request: AskRequest) -> tuple[str, str | None]:
         raise HTTPException(409, "Fault injection requires mock or Groq mode")
     if scenario == "rate_limit":
         raise HTTPException(429, "Simulated rate limit")
-    if request.prompt_version == "v2" or scenario == "v2_regression":
+    if request.prompt_version == "v2" or scenario in V2_FAULTS:
         return "v2", scenario
     return "v1", scenario
 
@@ -668,6 +690,8 @@ async def agent(
     http_request: Request,
 ):
     version, scenario = request_settings(request)
+    if request.refund_fault and (not request.refund_mode or request.timeout_after_commit):
+        raise HTTPException(422, "Choose one refund fault and a refund mode")
     if request.refund_mode and LLM_MODE not in {"mock", "groq"}:
         raise HTTPException(status_code=409, detail="Refunds require mock or Groq mode")
     result, _ = await answer_question(request, version, scenario)
@@ -684,6 +708,9 @@ async def agent(
             "prompt_version": version,
             "refund_evaluation": evaluation,
             "refund_mode": request.refund_mode,
+            "injected_fault": request.refund_fault or (
+                "timeout_after_commit" if request.timeout_after_commit else scenario
+            ),
         }
 
     question_lower = request.question.lower()

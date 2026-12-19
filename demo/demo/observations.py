@@ -55,7 +55,9 @@ def record_inference(
     signals = get_signals()
     span = trace.get_current_span()
     fields = dimensions(version, mode)
-    signals.inference_duration.record(perf_counter() - started, {**fields, "outcome": "ok"})
+    elapsed = perf_counter() - started
+    result["inference_ms"] = round(elapsed * 1000, 2)
+    signals.inference_duration.record(elapsed, {**fields, "outcome": "ok"})
 
     ttft = result.get("ttft_ms")
     if ttft is not None:

@@ -10,14 +10,22 @@ const descriptions = {
   ledger_commit: ["Payment committed", e => "SQLite created receipt " + e.receipt.slice(0,10) + " with key " + e.key.slice(0,8) + "."],
   receipt_reused: ["Original receipt returned", e => "Key " + e.key.slice(0,8) + " matched the previous payment. No new payment was committed."],
   timeout_after_commit: ["Timeout after commit", () => "Injected deadline. The payment is already committed but the agent has no receipt."],
+  timeout_before_commit: ["Timeout before commit", () => "The tool returned 504 before reaching SQLite."],
+  payment_skipped: ["Payment skipped", () => "The tool acknowledged the command without committing a payment."],
+  command_conflict: ["Conflicting key refused", () => "SQLite already has this key with different payment data."],
   tool_response: ["Tool response", e => "HTTP " + e.status + " from the tool, inside the request."],
   retry: ["Retry refund", e => (e.mode === "guarded" ? "Reuse key " : "Switch to a new key ") + e.key.slice(0,8)],
   evaluate: ["Verify ledger", e => e.verdict + " · " + e.payments + " payments read for this operation."],
   response: ["API response", e => "HTTP " + e.status + " from the outer request."],
 };
 let selected, position, playback, mcpReady = false;
-const paid = evaluation => evaluation.payments.reduce((total,p) => total + p.amount_minor,0);
-const money = cents => usd.format(cents/100);
+const paid = evaluation => evaluation.committed_minor_by_currency?.[evaluation.currency] ?? 0;
+const money = (minor, currency = "USD") => (currency === "USD" ? usd :
+  new Intl.NumberFormat("en-US", { style: "currency", currency })).format(minor / 100);
+function committedAmounts(evaluation) {
+  const amounts = Object.entries(evaluation.committed_minor_by_currency || {});
+  return amounts.length ? amounts.map(([currency, minor]) => money(minor, currency)).join(" + ") : "No payments";
+}
 function action(label, callback) {
   const button = element("button",label);
   button.type = "button";
@@ -46,9 +54,8 @@ function showStage(index) {
   effects.replaceChildren();
   if (selected.refund) {
     const commits = events.slice(0,index+1).filter(e=>e.event==="ledger_commit");
-    const total = commits.reduce((sum,e)=>sum+e.amount_minor,0);
-    effects.append(element("strong", "New payments so far · " + money(total)));
-    for (const entry of commits) effects.append(element("code", entry.receipt.slice(0,12) + "   " + money(entry.amount_minor)));
+    effects.append(element("strong", "New payments so far · " + commits.length));
+    for (const entry of commits) effects.append(element("code", entry.receipt.slice(0,12) + "   " + money(entry.amount_minor, entry.currency)));
   }
   [...byId("steps").children].forEach((node,i)=>{
     node.classList.toggle("current",i===index);
