@@ -6,6 +6,7 @@ A refund tool can commit a payment, time out, and commit a second payment on ret
 
 - [Official Track 4 problem statement](PROBLEM_STATEMENT.md)
 - [Submission details, results, and judge walkthrough](docs/SUBMISSION.md)
+- [Working demo video (1 min 59 sec)](docs/assets/evalguard-demo.mp4)
 - [Recorded Grafana dashboard for offline review](dashboards/cloud/recorded.json)
 - [Live Grafana Cloud dashboard template](dashboards/cloud/live.json)
 
