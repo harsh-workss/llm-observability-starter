@@ -10,7 +10,8 @@
 | Official requirements | [Problem statement](../PROBLEM_STATEMENT.md) |
 | Technology | FastAPI, Groq Cloud, SQLite, OpenTelemetry, Grafana, Prometheus, Loki, Tempo, Grafana MCP, Docker Compose |
 | Grafana evidence | Import the [recorded dashboard](../dashboards/cloud/recorded.json) for a fixed view, or the [live template](../dashboards/cloud/live.json) for a stack receiving telemetry. |
-| Form items to confirm | Contact email, public Grafana URL, screenshot, and final consent. |
+| Screenshot | [Actual Grafana dashboard render](assets/evalguard-grafana.png) (PNG, under 10 MB). |
+| Form items to confirm | Team lead contact email, public Grafana URL, and final consent. |
 
 ## Problem and solution
 
@@ -29,7 +30,7 @@ The support workflows also record retrieval and response quality, prompt version
 | Excess paid | $137.50 | $0.00 |
 | Independent verdict | DUPLICATE | PASS |
 
-The [recorded import](../dashboards/cloud/recorded.json) contains two actual local OpenTelemetry traces, ten structured events, and the refund counts from the same run using Groq. The dashboard uses fixed evidence panels. It renders without an exporter or data source. The refund amounts are synthetic.
+The [recorded import](../dashboards/cloud/recorded.json) contains two actual local OpenTelemetry traces, ten structured events, and the refund counts from the same run using Groq. Native Grafana stat cards, a stacked refund chart, a verdict table, and two expandable trace waterfalls use recorded data frames. The import uses Grafana's built-in data source for those frames and needs no exporter or Cloud credentials. The refund amounts are synthetic.
 
 ## Judge walkthrough
 
@@ -39,7 +40,7 @@ The [recorded import](../dashboards/cloud/recorded.json) contains two actual loc
 4. Open Grafana on port 3000. Follow the trace and structured logs for the chosen request. Once the signals arrive, try **Query Grafana MCP** in the Investigation view.
 5. For a fixed judging link, import the recorded JSON in Grafana Cloud, publish a snapshot, and check the generated URL in a signed-out browser. For live Cloud charts, configure telemetry export first.
 
-Local Groq inference and the captured refund evidence were verified. Check Compose startup, stored signal correlation, exemplar navigation, alert firing and recovery, and sampler savings on the judging machine. A public Grafana share URL still needs publishing.
+Local Groq inference and the captured refund evidence were verified. Check Compose startup, stored signal correlation, exemplar navigation, alert firing and recovery, and sampler savings on the judging machine. The recorded import and a signed-out snapshot were checked in a local Grafana browser session. A public Cloud snapshot URL still needs publishing.
 
 ## Prepare Grafana Cloud
 

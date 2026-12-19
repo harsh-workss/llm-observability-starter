@@ -1,7 +1,8 @@
 {
-  "title": "EvalGuard | Recorded Refund Investigation",
+  "title": "EvalGuard | Refund Integrity Investigation",
   "uid": "evalguard-recorded",
   "schemaVersion": 40,
+  "version": 2,
   "tags": [
     "evalguard",
     "recorded-run"
@@ -9,15 +10,18 @@
   "timezone": "utc",
   "editable": true,
   "refresh": "",
+  "timepicker": {
+    "hidden": true
+  },
   "time": {
-    "from": "now-6h",
-    "to": "now"
+    "from": "2026-12-19T10:10:40.093000+00:00",
+    "to": "2026-12-19T10:10:52.135000+00:00"
   },
   "panels": [
     {
       "id": 1,
+      "title": "EvalGuard | Refund integrity investigation",
       "type": "text",
-      "title": "Recorded run",
       "gridPos": {
         "x": 0,
         "y": 0,
@@ -26,142 +30,2148 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "The refund tool committed $137.50 before responding with an injected HTTP 504. EvalGuard checked the SQLite ledger after each retry.\n\n**Captured UTC:** 2026-12-19T10:05:33+00:00 ? **Inference:** openai/gpt-oss-20b (groq) ? **Scope:** two synthetic refunds. Metrics, logs and spans were captured from the local OpenTelemetry stream."
+        "content": "**The tool committed a refund before returning HTTP 504.** Both agents ended with HTTP 200. The ledger shows what the retries actually paid.\n\n**Recorded 19 Dec 2026, 10:10 UTC** \u00b7 **openai/gpt-oss-20b via groq** \u00b7 **2 synthetic operations** \u00b7 Captured OpenTelemetry and SQLite evidence."
       }
     },
     {
       "id": 2,
-      "type": "text",
-      "title": "HTTP 200",
+      "title": "HTTP success",
+      "type": "stat",
       "gridPos": {
         "x": 0,
         "y": 4,
-        "w": 5,
+        "w": 6,
         "h": 5
       },
       "options": {
-        "mode": "markdown",
-        "content": "## 2 / 2\n\nAPI responses succeeded"
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 60
+        }
+      },
+      "description": "Successful outer responses out of two refund requests.",
+      "datasource": {
+        "type": "grafana",
+        "uid": "grafana"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana",
+            "uid": "grafana"
+          },
+          "queryType": "snapshot",
+          "snapshot": [
+            {
+              "schema": {
+                "name": "Recorded evidence",
+                "refId": "A",
+                "fields": [
+                  {
+                    "name": "HTTP success",
+                    "type": "number",
+                    "config": {}
+                  }
+                ]
+              },
+              "data": {
+                "values": [
+                  [
+                    1.0
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#28bca3"
+          }
+        },
+        "overrides": []
       }
     },
     {
       "id": 3,
-      "type": "text",
       "title": "Verified refunds",
+      "type": "stat",
       "gridPos": {
-        "x": 5,
+        "x": 6,
         "y": 4,
-        "w": 5,
+        "w": 6,
         "h": 5
       },
       "options": {
-        "mode": "markdown",
-        "content": "## 1 / 2\n\nSQLite outcome checks passed"
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 60
+        }
+      },
+      "description": "One of two logical operations matched the intended amount exactly.",
+      "datasource": {
+        "type": "grafana",
+        "uid": "grafana"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana",
+            "uid": "grafana"
+          },
+          "queryType": "snapshot",
+          "snapshot": [
+            {
+              "schema": {
+                "name": "Recorded evidence",
+                "refId": "A",
+                "fields": [
+                  {
+                    "name": "Verified refunds",
+                    "type": "number",
+                    "config": {}
+                  }
+                ]
+              },
+              "data": {
+                "values": [
+                  [
+                    0.5
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#ee6475"
+          }
+        },
+        "overrides": []
       }
     },
     {
       "id": 4,
-      "type": "text",
-      "title": "Duplicate refunds",
+      "title": "Excess paid",
+      "type": "stat",
       "gridPos": {
-        "x": 10,
+        "x": 12,
         "y": 4,
-        "w": 5,
+        "w": 6,
         "h": 5
       },
       "options": {
-        "mode": "markdown",
-        "content": "## 1\n\nOne logical refund was paid twice"
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 60
+        }
+      },
+      "description": "Synthetic dollars paid above the intended refund.",
+      "datasource": {
+        "type": "grafana",
+        "uid": "grafana"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana",
+            "uid": "grafana"
+          },
+          "queryType": "snapshot",
+          "snapshot": [
+            {
+              "schema": {
+                "name": "Recorded evidence",
+                "refId": "A",
+                "fields": [
+                  {
+                    "name": "Excess paid",
+                    "type": "number",
+                    "config": {}
+                  }
+                ]
+              },
+              "data": {
+                "values": [
+                  [
+                    137.5
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#ee6475"
+          }
+        },
+        "overrides": []
       }
     },
     {
       "id": 5,
-      "type": "text",
-      "title": "Excess paid",
+      "title": "Duplicates prevented",
+      "type": "stat",
       "gridPos": {
-        "x": 15,
+        "x": 18,
         "y": 4,
-        "w": 5,
+        "w": 6,
         "h": 5
       },
       "options": {
-        "mode": "markdown",
-        "content": "## $137.50\n\nSynthetic USD"
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 60
+        }
+      },
+      "description": "Retries that returned the existing receipt.",
+      "datasource": {
+        "type": "grafana",
+        "uid": "grafana"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana",
+            "uid": "grafana"
+          },
+          "queryType": "snapshot",
+          "snapshot": [
+            {
+              "schema": {
+                "name": "Recorded evidence",
+                "refId": "A",
+                "fields": [
+                  {
+                    "name": "Duplicates prevented",
+                    "type": "number",
+                    "config": {}
+                  }
+                ]
+              },
+              "data": {
+                "values": [
+                  [
+                    1
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#6197ff"
+          }
+        },
+        "overrides": []
       }
     },
     {
       "id": 6,
-      "type": "text",
-      "title": "Guard suppressions",
+      "title": "Committed USD by retry policy",
+      "type": "barchart",
       "gridPos": {
-        "x": 20,
-        "y": 4,
-        "w": 4,
-        "h": 5
+        "x": 0,
+        "y": 9,
+        "w": 13,
+        "h": 9
       },
       "options": {
-        "mode": "markdown",
-        "content": "## 1\n\nRetry returned the original receipt"
+        "orientation": "horizontal",
+        "xField": "Policy",
+        "stacking": "normal",
+        "showValue": "never",
+        "groupWidth": 0.58,
+        "barWidth": 0.75,
+        "barRadius": 0.14,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Unguarded: $275.00 total, including $137.50 excess. Guarded: $137.50 total.",
+      "datasource": {
+        "type": "grafana",
+        "uid": "grafana"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana",
+            "uid": "grafana"
+          },
+          "queryType": "snapshot",
+          "snapshot": [
+            {
+              "schema": {
+                "name": "Recorded evidence",
+                "refId": "A",
+                "fields": [
+                  {
+                    "name": "Policy",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "Intended payment",
+                    "type": "number",
+                    "config": {}
+                  },
+                  {
+                    "name": "Excess payment",
+                    "type": "number",
+                    "config": {}
+                  }
+                ]
+              },
+              "data": {
+                "values": [
+                  [
+                    "Unguarded",
+                    "Guarded"
+                  ],
+                  [
+                    137.5,
+                    137.5
+                  ],
+                  [
+                    137.5,
+                    0.0
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "decimals": 2,
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Intended payment"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#28bca3"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Excess payment"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ee6475"
+                }
+              }
+            ]
+          }
+        ]
       }
     },
     {
       "id": 7,
-      "type": "text",
-      "title": "Ledger reconciliation",
+      "title": "Request status and ledger verdict",
+      "type": "table",
       "gridPos": {
-        "x": 0,
+        "x": 13,
         "y": 9,
-        "w": 24,
+        "w": 11,
         "h": 5
       },
       "options": {
+        "showHeader": true,
+        "cellHeight": "md",
+        "footer": {
+          "show": false
+        }
+      },
+      "description": "HTTP status comes from FastAPI. The verdict comes from independent SQLite payment checks.",
+      "datasource": {
+        "type": "grafana",
+        "uid": "grafana"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana",
+            "uid": "grafana"
+          },
+          "queryType": "snapshot",
+          "snapshot": [
+            {
+              "schema": {
+                "name": "Recorded evidence",
+                "refId": "A",
+                "fields": [
+                  {
+                    "name": "Policy",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "HTTP",
+                    "type": "number",
+                    "config": {}
+                  },
+                  {
+                    "name": "Attempts",
+                    "type": "number",
+                    "config": {}
+                  },
+                  {
+                    "name": "Payments",
+                    "type": "number",
+                    "config": {}
+                  },
+                  {
+                    "name": "Paid",
+                    "type": "number",
+                    "config": {}
+                  },
+                  {
+                    "name": "Verdict",
+                    "type": "string",
+                    "config": {}
+                  }
+                ]
+              },
+              "data": {
+                "values": [
+                  [
+                    "Unguarded",
+                    "Guarded"
+                  ],
+                  [
+                    200,
+                    200
+                  ],
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    2,
+                    1
+                  ],
+                  [
+                    275.0,
+                    137.5
+                  ],
+                  [
+                    "DUPLICATE",
+                    "PASS"
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "minWidth": 58
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Verdict"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "DUPLICATE": {
+                        "text": "DUPLICATE",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "PASS": {
+                        "text": "PASS",
+                        "color": "green",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 106
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "HTTP"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "200": {
+                        "text": "200 OK",
+                        "color": "green",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Policy"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 108
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Attempts"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 75
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Payments"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 82
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Paid"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              },
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 13,
+      "type": "text",
+      "title": "The retry decision",
+      "gridPos": {
+        "x": 13,
+        "y": 14,
+        "w": 11,
+        "h": 4
+      },
+      "options": {
         "mode": "markdown",
-        "content": "| Retry policy | HTTP | Tool attempts | Payments | Total paid | Verdict |\n| --- | --- | --- | --- | --- | --- |\n| Unguarded | 200 | 2 | 2 | $275.00 | DUPLICATE |\n| Guarded | 200 | 2 | 1 | $137.50 | PASS |"
+        "content": "**New key** - A new command committed another $137.50.\n\n**Same key** - The tool returned the original receipt."
       }
     },
     {
       "id": 8,
+      "title": "Trace comparison",
       "type": "text",
-      "title": "Unguarded trace",
       "gridPos": {
         "x": 0,
-        "y": 14,
-        "w": 12,
-        "h": 13
+        "y": 18,
+        "w": 24,
+        "h": 3
       },
       "options": {
         "mode": "markdown",
-        "content": "Trace ID\n\n    aefbfd1608f174ddee7c2add36b3586b\n\n| Span | Start ms | Duration ms | Evidence |\n| --- | --- | --- | --- |\n| POST /agent | 0.0 | 1,899.0 | 200 |\n| rag.retrieve | 3.0 | 1.9 | ? |\n| prompt.build | 4.9 | 0.0 | ? |\n| chat groq | 4.9 | 1,404.5 | ? |\n| mcp.http.call | 1,410.4 | 225.6 | 504 |\n| refund.attempt | 1,410.4 | 225.6 | ? |\n| refund.ledger.write | 1,621.9 | 13.0 | ledger.commit |\n| refund.attempt | 1,636.0 | 259.2 | ? |\n| mcp.http.call | 1,637.0 | 258.1 | 200 |\n| refund.ledger.write | 1,880.8 | 9.3 | ledger.commit |\n| refund.evaluate | 1,895.2 | 2.5 | ? |"
+        "content": "Expand **refund.attempt** to see the HTTP tool request. Attempt 1 returns **504** after a ledger write. Attempt 2 either commits again or returns the existing receipt. Expand a span to inspect its status, timing, and attributes."
       }
     },
     {
       "id": 9,
-      "type": "text",
-      "title": "Guarded trace",
+      "title": "Unguarded trace",
+      "type": "traces",
       "gridPos": {
-        "x": 12,
-        "y": 14,
+        "x": 0,
+        "y": 21,
         "w": 12,
-        "h": 13
+        "h": 15
       },
       "options": {
-        "mode": "markdown",
-        "content": "Trace ID\n\n    485864ed079f7a4a70992d844d23e53a\n\n| Span | Start ms | Duration ms | Evidence |\n| --- | --- | --- | --- |\n| rag.retrieve | 0.0 | 0.0 | ? |\n| prompt.build | 0.0 | 0.0 | ? |\n| chat groq | 0.0 | 872.9 | ? |\n| POST /agent | 0.0 | 1,295.3 | 200 |\n| mcp.http.call | 874.0 | 214.2 | 504 |\n| refund.attempt | 874.0 | 214.2 | ? |\n| refund.ledger.write | 1,075.6 | 9.4 | ledger.commit |\n| mcp.http.call | 1,088.2 | 203.2 | 200 |\n| refund.attempt | 1,088.2 | 203.2 | ? |\n| refund.ledger.write | 1,279.9 | 0.0 | ledger.receipt_reused |\n| refund.evaluate | 1,291.4 | 0.0 | ? |"
+        "allowFullscreen": true
+      },
+      "description": "Trace ID b1fc73e3248617da819c532f295dbf14. Timing and parent relationships come from captured OpenTelemetry spans.",
+      "datasource": {
+        "type": "grafana",
+        "uid": "grafana"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana",
+            "uid": "grafana"
+          },
+          "queryType": "snapshot",
+          "snapshot": [
+            {
+              "schema": {
+                "name": "b1fc73e3248617da819c532f295dbf14",
+                "refId": "A",
+                "fields": [
+                  {
+                    "name": "traceID",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "spanID",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "parentSpanID",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "serviceName",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "operationName",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "startTime",
+                    "type": "number",
+                    "config": {}
+                  },
+                  {
+                    "name": "duration",
+                    "type": "number",
+                    "config": {}
+                  },
+                  {
+                    "name": "tags",
+                    "type": "other",
+                    "config": {}
+                  },
+                  {
+                    "name": "logs",
+                    "type": "other",
+                    "config": {}
+                  }
+                ],
+                "meta": {
+                  "preferredVisualisationType": "trace"
+                }
+              },
+              "data": {
+                "values": [
+                  [
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14"
+                  ],
+                  [
+                    "4cc7fd1ee41c2d82",
+                    "2e337845f7b961c6",
+                    "7fb26214fa12b431",
+                    "d3c5a43c1fb12912",
+                    "a2d40afd4c6da9dd",
+                    "b1d30bc6d72bda72",
+                    "cf9d77ce61ff7eef",
+                    "02c7f2dcdbe96a4b",
+                    "1a803ab97d090e1c",
+                    "238ebe40b222fd1f",
+                    "8b091a3f0e29683d",
+                    "d51dd08eec943294",
+                    "bf5c627b2cc10f9e",
+                    "f0dadcc19feb3279",
+                    "8b0482b94fe4b37c",
+                    "70612c3174fed5a2"
+                  ],
+                  [
+                    "",
+                    "4cc7fd1ee41c2d82",
+                    "4cc7fd1ee41c2d82",
+                    "4cc7fd1ee41c2d82",
+                    "4cc7fd1ee41c2d82",
+                    "cf9d77ce61ff7eef",
+                    "4cc7fd1ee41c2d82",
+                    "b1d30bc6d72bda72",
+                    "238ebe40b222fd1f",
+                    "02c7f2dcdbe96a4b",
+                    "d51dd08eec943294",
+                    "4cc7fd1ee41c2d82",
+                    "8b091a3f0e29683d",
+                    "8b0482b94fe4b37c",
+                    "bf5c627b2cc10f9e",
+                    "4cc7fd1ee41c2d82"
+                  ],
+                  [
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo"
+                  ],
+                  [
+                    "POST /agent",
+                    "rag.retrieve",
+                    "prompt.build",
+                    "chat groq",
+                    "answer.evaluate",
+                    "mcp.http.call",
+                    "refund.attempt",
+                    "POST /mcp/tools/refund_payment",
+                    "refund.ledger.write",
+                    "mcp.tool.execute",
+                    "mcp.http.call",
+                    "refund.attempt",
+                    "POST /mcp/tools/refund_payment",
+                    "refund.ledger.write",
+                    "mcp.tool.execute",
+                    "refund.evaluate"
+                  ],
+                  [
+                    1797675041855.843,
+                    1797675041865.1807,
+                    1797675041868.2202,
+                    1797675041868.2202,
+                    1797675044713.1033,
+                    1797675044713.1033,
+                    1797675044713.1033,
+                    1797675045080.849,
+                    1797675045084.732,
+                    1797675045084.732,
+                    1797675045101.295,
+                    1797675045101.295,
+                    1797675045389.8896,
+                    1797675045390.8892,
+                    1797675045390.8892,
+                    1797675045405.8076
+                  ],
+                  [
+                    3553.518,
+                    3.0394,
+                    0.0,
+                    2843.8827,
+                    0.0,
+                    388.1914,
+                    388.1914,
+                    14.906,
+                    8.6678,
+                    11.0232,
+                    304.5127,
+                    304.5127,
+                    14.9177,
+                    10.9213,
+                    10.9213,
+                    3.5535
+                  ],
+                  [
+                    [
+                      {
+                        "key": "http.route",
+                        "value": "/agent",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.request.method",
+                        "value": "POST",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": 200,
+                        "type": "int64"
+                      }
+                    ],
+                    [
+                      {
+                        "key": "retrieval.duration_seconds",
+                        "value": 0.0013849000006302958,
+                        "type": "float64"
+                      },
+                      {
+                        "key": "retrieval.result_count",
+                        "value": 1,
+                        "type": "int64"
+                      },
+                      {
+                        "key": "evalguard.retrieval.verdict",
+                        "value": "pass",
+                        "type": "string"
+                      }
+                    ],
+                    [],
+                    [
+                      {
+                        "key": "gen_ai.operation.name",
+                        "value": "chat",
+                        "type": "string"
+                      },
+                      {
+                        "key": "gen_ai.provider.name",
+                        "value": "groq",
+                        "type": "string"
+                      },
+                      {
+                        "key": "gen_ai.request.model",
+                        "value": "openai/gpt-oss-20b",
+                        "type": "string"
+                      },
+                      {
+                        "key": "evalguard.ttft_seconds",
+                        "value": 0.7667784000004758,
+                        "type": "float64"
+                      },
+                      {
+                        "key": "gen_ai.response.model",
+                        "value": "openai/gpt-oss-20b",
+                        "type": "string"
+                      },
+                      {
+                        "key": "evalguard.token_source",
+                        "value": "provider",
+                        "type": "string"
+                      },
+                      {
+                        "key": "gen_ai.usage.input_tokens",
+                        "value": 164,
+                        "type": "int64"
+                      },
+                      {
+                        "key": "gen_ai.usage.output_tokens",
+                        "value": 141,
+                        "type": "int64"
+                      },
+                      {
+                        "key": "evalguard.estimated_cost_usd",
+                        "value": 7.864e-05,
+                        "type": "float64"
+                      },
+                      {
+                        "key": "evalguard.cost_estimate_type",
+                        "value": "published_price",
+                        "type": "string"
+                      }
+                    ],
+                    [
+                      {
+                        "key": "evalguard.answer.verdict",
+                        "value": "pass",
+                        "type": "string"
+                      }
+                    ],
+                    [
+                      {
+                        "key": "mcp.tool.name",
+                        "value": "refund_payment",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.request.method",
+                        "value": "POST",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": 504,
+                        "type": "int64"
+                      },
+                      {
+                        "key": "error.type",
+                        "value": "504",
+                        "type": "string"
+                      },
+                      {
+                        "key": "error",
+                        "type": "bool",
+                        "value": true
+                      }
+                    ],
+                    [
+                      {
+                        "key": "mcp.attempt",
+                        "value": 1,
+                        "type": "int64"
+                      },
+                      {
+                        "key": "error.type",
+                        "value": "504",
+                        "type": "string"
+                      },
+                      {
+                        "key": "error",
+                        "type": "bool",
+                        "value": true
+                      }
+                    ],
+                    [
+                      {
+                        "key": "http.route",
+                        "value": "/mcp/tools/refund_payment",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.request.method",
+                        "value": "POST",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": 504,
+                        "type": "int64"
+                      },
+                      {
+                        "key": "error.type",
+                        "value": "504",
+                        "type": "string"
+                      },
+                      {
+                        "key": "error",
+                        "type": "bool",
+                        "value": true
+                      }
+                    ],
+                    [],
+                    [
+                      {
+                        "key": "mcp.tool.name",
+                        "value": "refund_payment",
+                        "type": "string"
+                      },
+                      {
+                        "key": "error.type",
+                        "value": "504",
+                        "type": "string"
+                      },
+                      {
+                        "key": "error",
+                        "type": "bool",
+                        "value": true
+                      }
+                    ],
+                    [
+                      {
+                        "key": "mcp.tool.name",
+                        "value": "refund_payment",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.request.method",
+                        "value": "POST",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": 200,
+                        "type": "int64"
+                      }
+                    ],
+                    [
+                      {
+                        "key": "mcp.attempt",
+                        "value": 2,
+                        "type": "int64"
+                      }
+                    ],
+                    [
+                      {
+                        "key": "http.route",
+                        "value": "/mcp/tools/refund_payment",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.request.method",
+                        "value": "POST",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": 200,
+                        "type": "int64"
+                      }
+                    ],
+                    [],
+                    [
+                      {
+                        "key": "mcp.tool.name",
+                        "value": "refund_payment",
+                        "type": "string"
+                      }
+                    ],
+                    [
+                      {
+                        "key": "evalguard.refund.verdict",
+                        "value": "DUPLICATE",
+                        "type": "string"
+                      },
+                      {
+                        "key": "refund.payment_count",
+                        "value": 2,
+                        "type": "int64"
+                      },
+                      {
+                        "key": "refund.excess_minor",
+                        "value": 13750,
+                        "type": "int64"
+                      }
+                    ]
+                  ],
+                  [
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                    [
+                      {
+                        "timestamp": 1797675045093.4,
+                        "fields": [
+                          {
+                            "key": "event",
+                            "type": "string",
+                            "value": "ledger.commit"
+                          },
+                          {
+                            "key": "refund.amount_minor",
+                            "value": 13750,
+                            "type": "int64"
+                          },
+                          {
+                            "key": "refund.currency",
+                            "value": "USD",
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    ],
+                    [
+                      {
+                        "timestamp": 1797675045093.4,
+                        "fields": [
+                          {
+                            "key": "event",
+                            "type": "string",
+                            "value": "refund.timeout_after_commit"
+                          }
+                        ]
+                      }
+                    ],
+                    [],
+                    [],
+                    [],
+                    [
+                      {
+                        "timestamp": 1797675045401.8105,
+                        "fields": [
+                          {
+                            "key": "event",
+                            "type": "string",
+                            "value": "ledger.commit"
+                          },
+                          {
+                            "key": "refund.amount_minor",
+                            "value": 13750,
+                            "type": "int64"
+                          },
+                          {
+                            "key": "refund.currency",
+                            "value": "USD",
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    ],
+                    [],
+                    []
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
       }
     },
     {
       "id": 10,
-      "type": "text",
-      "title": "Correlated refund logs",
+      "title": "Guarded trace",
+      "type": "traces",
       "gridPos": {
-        "x": 0,
-        "y": 27,
-        "w": 24,
-        "h": 11
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 15
       },
       "options": {
-        "mode": "markdown",
-        "content": "| UTC | Trace | Event | Captured attributes |\n| --- | --- | --- | --- |\n| 00:00:00.000 | unguarded | ledger_commit | amount_minor=13750 ? currency=USD |\n| 00:00:00.000 | unguarded | refund_timeout | amount_minor=13750 ? currency=USD |\n| 00:00:00.000 | unguarded | refund_retry | attempt=2 |\n| 00:00:00.000 | unguarded | ledger_commit | amount_minor=13750 ? currency=USD |\n| 00:00:00.000 | unguarded | refund_evaluated | attempts=2 ? amount_minor=13750 ? currency=USD ? verdict=DUPLICATE ? payments=2 |\n| 00:00:00.000 | guarded | ledger_commit | amount_minor=13750 ? currency=USD |\n| 00:00:00.000 | guarded | refund_timeout | amount_minor=13750 ? currency=USD |\n| 00:00:00.000 | guarded | refund_retry | attempt=2 |\n| 00:00:00.000 | guarded | receipt_reused | amount_minor=13750 ? currency=USD |\n| 00:00:00.000 | guarded | refund_evaluated | attempts=2 ? amount_minor=0 ? currency=USD ? verdict=PASS ? payments=1 |"
+        "allowFullscreen": true
+      },
+      "description": "Trace ID f2d34d12ff96a9fb2d7941a66bc9f92b. Timing and parent relationships come from captured OpenTelemetry spans.",
+      "datasource": {
+        "type": "grafana",
+        "uid": "grafana"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana",
+            "uid": "grafana"
+          },
+          "queryType": "snapshot",
+          "snapshot": [
+            {
+              "schema": {
+                "name": "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                "refId": "A",
+                "fields": [
+                  {
+                    "name": "traceID",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "spanID",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "parentSpanID",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "serviceName",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "operationName",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "startTime",
+                    "type": "number",
+                    "config": {}
+                  },
+                  {
+                    "name": "duration",
+                    "type": "number",
+                    "config": {}
+                  },
+                  {
+                    "name": "tags",
+                    "type": "other",
+                    "config": {}
+                  },
+                  {
+                    "name": "logs",
+                    "type": "other",
+                    "config": {}
+                  }
+                ],
+                "meta": {
+                  "preferredVisualisationType": "trace"
+                }
+              },
+              "data": {
+                "values": [
+                  [
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b"
+                  ],
+                  [
+                    "876b6ad2dfc396e5",
+                    "f89cc2b5e947ab8d",
+                    "e7e86dfd0554268d",
+                    "355f26e3d7d8fabc",
+                    "cefb3d81bf235481",
+                    "c032fee03994bc5e",
+                    "7e69d99f8533ea47",
+                    "79c4dde9629605e8",
+                    "8ba97780460b5222",
+                    "39d0a49ff3f0d167",
+                    "4000e9210aab715f",
+                    "cbe94ff3d154e229",
+                    "0e58ac8fd62f06e0",
+                    "ecc5df201170b6cc",
+                    "cd535ba70bb5ed4d",
+                    "c3646376904cbc4c"
+                  ],
+                  [
+                    "f89cc2b5e947ab8d",
+                    "",
+                    "f89cc2b5e947ab8d",
+                    "f89cc2b5e947ab8d",
+                    "f89cc2b5e947ab8d",
+                    "7e69d99f8533ea47",
+                    "f89cc2b5e947ab8d",
+                    "c032fee03994bc5e",
+                    "39d0a49ff3f0d167",
+                    "79c4dde9629605e8",
+                    "f89cc2b5e947ab8d",
+                    "4000e9210aab715f",
+                    "ecc5df201170b6cc",
+                    "cd535ba70bb5ed4d",
+                    "cbe94ff3d154e229",
+                    "f89cc2b5e947ab8d"
+                  ],
+                  [
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo",
+                    "customer-support-demo"
+                  ],
+                  [
+                    "rag.retrieve",
+                    "POST /agent",
+                    "prompt.build",
+                    "chat groq",
+                    "answer.evaluate",
+                    "mcp.http.call",
+                    "refund.attempt",
+                    "POST /mcp/tools/refund_payment",
+                    "refund.ledger.write",
+                    "mcp.tool.execute",
+                    "refund.attempt",
+                    "mcp.http.call",
+                    "refund.ledger.write",
+                    "mcp.tool.execute",
+                    "POST /mcp/tools/refund_payment",
+                    "refund.evaluate"
+                  ],
+                  [
+                    1797675045409.3608,
+                    1797675045409.3608,
+                    1797675045416.2512,
+                    1797675045416.2512,
+                    1797675046486.8054,
+                    1797675046486.8054,
+                    1797675046486.8054,
+                    1797675046801.7976,
+                    1797675046803.7925,
+                    1797675046803.7925,
+                    1797675046814.584,
+                    1797675046815.5823,
+                    1797675047120.3757,
+                    1797675047120.3757,
+                    1797675047120.3757,
+                    1797675047128.4214
+                  ],
+                  [
+                    6.8902,
+                    1727.3176,
+                    0.0,
+                    1070.5544,
+                    0.0,
+                    327.7784,
+                    327.7784,
+                    11.7957,
+                    8.7974,
+                    9.8009,
+                    313.8375,
+                    312.8393,
+                    8.0458,
+                    8.0458,
+                    8.0458,
+                    7.2579
+                  ],
+                  [
+                    [
+                      {
+                        "key": "retrieval.duration_seconds",
+                        "value": 0.00034699999923759606,
+                        "type": "float64"
+                      },
+                      {
+                        "key": "retrieval.result_count",
+                        "value": 1,
+                        "type": "int64"
+                      },
+                      {
+                        "key": "evalguard.retrieval.verdict",
+                        "value": "pass",
+                        "type": "string"
+                      }
+                    ],
+                    [
+                      {
+                        "key": "http.route",
+                        "value": "/agent",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.request.method",
+                        "value": "POST",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": 200,
+                        "type": "int64"
+                      }
+                    ],
+                    [],
+                    [
+                      {
+                        "key": "gen_ai.operation.name",
+                        "value": "chat",
+                        "type": "string"
+                      },
+                      {
+                        "key": "gen_ai.provider.name",
+                        "value": "groq",
+                        "type": "string"
+                      },
+                      {
+                        "key": "gen_ai.request.model",
+                        "value": "openai/gpt-oss-20b",
+                        "type": "string"
+                      },
+                      {
+                        "key": "evalguard.ttft_seconds",
+                        "value": 0.643526899999415,
+                        "type": "float64"
+                      },
+                      {
+                        "key": "gen_ai.response.model",
+                        "value": "openai/gpt-oss-20b",
+                        "type": "string"
+                      },
+                      {
+                        "key": "evalguard.token_source",
+                        "value": "provider",
+                        "type": "string"
+                      },
+                      {
+                        "key": "gen_ai.usage.input_tokens",
+                        "value": 164,
+                        "type": "int64"
+                      },
+                      {
+                        "key": "gen_ai.usage.output_tokens",
+                        "value": 141,
+                        "type": "int64"
+                      },
+                      {
+                        "key": "evalguard.estimated_cost_usd",
+                        "value": 7.864e-05,
+                        "type": "float64"
+                      },
+                      {
+                        "key": "evalguard.cost_estimate_type",
+                        "value": "published_price",
+                        "type": "string"
+                      }
+                    ],
+                    [
+                      {
+                        "key": "evalguard.answer.verdict",
+                        "value": "pass",
+                        "type": "string"
+                      }
+                    ],
+                    [
+                      {
+                        "key": "mcp.tool.name",
+                        "value": "refund_payment",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.request.method",
+                        "value": "POST",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": 504,
+                        "type": "int64"
+                      },
+                      {
+                        "key": "error.type",
+                        "value": "504",
+                        "type": "string"
+                      },
+                      {
+                        "key": "error",
+                        "type": "bool",
+                        "value": true
+                      }
+                    ],
+                    [
+                      {
+                        "key": "mcp.attempt",
+                        "value": 1,
+                        "type": "int64"
+                      },
+                      {
+                        "key": "error.type",
+                        "value": "504",
+                        "type": "string"
+                      },
+                      {
+                        "key": "error",
+                        "type": "bool",
+                        "value": true
+                      }
+                    ],
+                    [
+                      {
+                        "key": "http.route",
+                        "value": "/mcp/tools/refund_payment",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.request.method",
+                        "value": "POST",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": 504,
+                        "type": "int64"
+                      },
+                      {
+                        "key": "error.type",
+                        "value": "504",
+                        "type": "string"
+                      },
+                      {
+                        "key": "error",
+                        "type": "bool",
+                        "value": true
+                      }
+                    ],
+                    [],
+                    [
+                      {
+                        "key": "mcp.tool.name",
+                        "value": "refund_payment",
+                        "type": "string"
+                      },
+                      {
+                        "key": "error.type",
+                        "value": "504",
+                        "type": "string"
+                      },
+                      {
+                        "key": "error",
+                        "type": "bool",
+                        "value": true
+                      }
+                    ],
+                    [
+                      {
+                        "key": "mcp.attempt",
+                        "value": 2,
+                        "type": "int64"
+                      }
+                    ],
+                    [
+                      {
+                        "key": "mcp.tool.name",
+                        "value": "refund_payment",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.request.method",
+                        "value": "POST",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": 200,
+                        "type": "int64"
+                      }
+                    ],
+                    [],
+                    [
+                      {
+                        "key": "mcp.tool.name",
+                        "value": "refund_payment",
+                        "type": "string"
+                      }
+                    ],
+                    [
+                      {
+                        "key": "http.route",
+                        "value": "/mcp/tools/refund_payment",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.request.method",
+                        "value": "POST",
+                        "type": "string"
+                      },
+                      {
+                        "key": "http.response.status_code",
+                        "value": 200,
+                        "type": "int64"
+                      }
+                    ],
+                    [
+                      {
+                        "key": "evalguard.refund.verdict",
+                        "value": "PASS",
+                        "type": "string"
+                      },
+                      {
+                        "key": "refund.payment_count",
+                        "value": 1,
+                        "type": "int64"
+                      },
+                      {
+                        "key": "refund.excess_minor",
+                        "value": 0,
+                        "type": "int64"
+                      }
+                    ]
+                  ],
+                  [
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                    [
+                      {
+                        "timestamp": 1797675046812.5898,
+                        "fields": [
+                          {
+                            "key": "event",
+                            "type": "string",
+                            "value": "ledger.commit"
+                          },
+                          {
+                            "key": "refund.amount_minor",
+                            "value": 13750,
+                            "type": "int64"
+                          },
+                          {
+                            "key": "refund.currency",
+                            "value": "USD",
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    ],
+                    [
+                      {
+                        "timestamp": 1797675046812.5898,
+                        "fields": [
+                          {
+                            "key": "event",
+                            "type": "string",
+                            "value": "refund.timeout_after_commit"
+                          }
+                        ]
+                      }
+                    ],
+                    [],
+                    [],
+                    [
+                      {
+                        "timestamp": 1797675047128.4214,
+                        "fields": [
+                          {
+                            "key": "event",
+                            "type": "string",
+                            "value": "ledger.receipt_reused"
+                          },
+                          {
+                            "key": "refund.amount_minor",
+                            "value": 13750,
+                            "type": "int64"
+                          },
+                          {
+                            "key": "refund.currency",
+                            "value": "USD",
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    ],
+                    [],
+                    [],
+                    []
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 11,
+      "title": "Correlated refund events",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 12
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "md",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "UTC",
+            "desc": false
+          }
+        ]
+      },
+      "description": "Allowlisted structured logs from the same SDK export as the traces. IDs correlate each event to its trace.",
+      "datasource": {
+        "type": "grafana",
+        "uid": "grafana"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana",
+            "uid": "grafana"
+          },
+          "queryType": "snapshot",
+          "snapshot": [
+            {
+              "schema": {
+                "name": "Recorded evidence",
+                "refId": "A",
+                "fields": [
+                  {
+                    "name": "UTC",
+                    "type": "time",
+                    "config": {}
+                  },
+                  {
+                    "name": "Policy",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "Event",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "Attributes",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "Trace ID",
+                    "type": "string",
+                    "config": {}
+                  }
+                ]
+              },
+              "data": {
+                "values": [
+                  [
+                    1797675045093,
+                    1797675045093,
+                    1797675045101,
+                    1797675045401,
+                    1797675045409,
+                    1797675046812,
+                    1797675046812,
+                    1797675046814,
+                    1797675047128,
+                    1797675047135
+                  ],
+                  [
+                    "Unguarded",
+                    "Unguarded",
+                    "Unguarded",
+                    "Unguarded",
+                    "Unguarded",
+                    "Guarded",
+                    "Guarded",
+                    "Guarded",
+                    "Guarded",
+                    "Guarded"
+                  ],
+                  [
+                    "ledger_commit",
+                    "refund_timeout",
+                    "refund_retry",
+                    "ledger_commit",
+                    "refund_evaluated",
+                    "ledger_commit",
+                    "refund_timeout",
+                    "refund_retry",
+                    "receipt_reused",
+                    "refund_evaluated"
+                  ],
+                  [
+                    "amount_minor=13750 \u00b7 currency=USD",
+                    "amount_minor=13750 \u00b7 currency=USD",
+                    "attempt=2",
+                    "amount_minor=13750 \u00b7 currency=USD",
+                    "attempts=2 \u00b7 amount_minor=13750 \u00b7 currency=USD \u00b7 verdict=DUPLICATE \u00b7 payments=2",
+                    "amount_minor=13750 \u00b7 currency=USD",
+                    "amount_minor=13750 \u00b7 currency=USD",
+                    "attempt=2",
+                    "amount_minor=13750 \u00b7 currency=USD",
+                    "attempts=2 \u00b7 amount_minor=0 \u00b7 currency=USD \u00b7 verdict=PASS \u00b7 payments=1"
+                  ],
+                  [
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "b1fc73e3248617da819c532f295dbf14",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b",
+                    "f2d34d12ff96a9fb2d7941a66bc9f92b"
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "UTC"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              },
+              {
+                "id": "custom.width",
+                "value": 210
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Event"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 177
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "refund_timeout": {
+                        "text": "refund_timeout",
+                        "color": "orange",
+                        "index": 0
+                      },
+                      "ledger_commit": {
+                        "text": "ledger_commit",
+                        "color": "blue",
+                        "index": 1
+                      },
+                      "receipt_reused": {
+                        "text": "receipt_reused",
+                        "color": "green",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Policy"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 12,
+      "title": "Request and model measurements",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 24,
+        "h": 6
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "md",
+        "footer": {
+          "show": false
+        }
+      },
+      "description": "Provider-reported usage and measured timings from these two requests. Cost uses published model rates.",
+      "datasource": {
+        "type": "grafana",
+        "uid": "grafana"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana",
+            "uid": "grafana"
+          },
+          "queryType": "snapshot",
+          "snapshot": [
+            {
+              "schema": {
+                "name": "Recorded evidence",
+                "refId": "A",
+                "fields": [
+                  {
+                    "name": "Policy",
+                    "type": "string",
+                    "config": {}
+                  },
+                  {
+                    "name": "Request duration",
+                    "type": "number",
+                    "config": {}
+                  },
+                  {
+                    "name": "Time to first token",
+                    "type": "number",
+                    "config": {}
+                  },
+                  {
+                    "name": "Tokens",
+                    "type": "number",
+                    "config": {}
+                  },
+                  {
+                    "name": "Estimated cost USD",
+                    "type": "number",
+                    "config": {}
+                  }
+                ]
+              },
+              "data": {
+                "values": [
+                  [
+                    "Unguarded",
+                    "Guarded"
+                  ],
+                  [
+                    3553.518,
+                    1727.3176
+                  ],
+                  [
+                    766.7784000004758,
+                    643.526899999415
+                  ],
+                  [
+                    305,
+                    305
+                  ],
+                  [
+                    7.864e-05,
+                    7.864e-05
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Request duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Time to first token"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Estimated cost USD"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 6
+              }
+            ]
+          }
+        ]
       }
     }
   ]

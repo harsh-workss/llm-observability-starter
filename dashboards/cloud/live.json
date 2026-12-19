@@ -8,7 +8,7 @@
   ],
   "timezone": "browser",
   "time": {
-    "from": "now-24h",
+    "from": "now-1h",
     "to": "now"
   },
   "refresh": "30s",
@@ -16,7 +16,7 @@
     {
       "id": 190,
       "type": "text",
-      "title": "Can a successful request issue two refunds?",
+      "title": "Refund integrity investigation",
       "gridPos": {
         "x": 0,
         "y": 0,
@@ -25,14 +25,14 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "The synthetic tool commits $137.50 and then times out. Changing the command key can produce a second payment. Reusing the key returns the original receipt. EvalGuard reads the committed SQLite payments independently. The panels show observed demo traffic."
+        "content": "**A committed refund timed out before the agent received its receipt.** Compare request success with the SQLite outcome check. A stable retry key returns the original receipt.\n\n**Live telemetry** ? The four summary cards cover seven days. Charts follow the dashboard time range."
       }
     },
     {
       "id": 200,
       "type": "stat",
-      "title": "HTTP 200 rate \u00b7 7 days",
-      "description": "Observed synthetic activity during the past seven days.",
+      "title": "HTTP success",
+      "description": "Observed synthetic activity over the past seven days.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -40,14 +40,14 @@
       "gridPos": {
         "x": 0,
         "y": 4,
-        "w": 5,
+        "w": 6,
         "h": 5
       },
       "fieldConfig": {
         "defaults": {
           "noValue": "No samples",
           "unit": "percentunit",
-          "decimals": 1,
+          "decimals": 0,
           "color": {
             "mode": "thresholds"
           },
@@ -72,8 +72,8 @@
       },
       "options": {
         "colorMode": "value",
-        "graphMode": "area",
-        "justifyMode": "left",
+        "graphMode": "none",
+        "justifyMode": "center",
         "textMode": "value",
         "reduceOptions": {
           "calcs": [
@@ -81,6 +81,9 @@
           ],
           "fields": "",
           "values": false
+        },
+        "text": {
+          "valueSize": 60
         }
       },
       "targets": [
@@ -90,7 +93,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(increase(evalguard_http_duration_seconds_count{route=\"/agent\",outcome=\"ok\"}[7d])) / sum(increase(evalguard_http_duration_seconds_count{route=\"/agent\"}[7d]))",
+          "expr": "(sum(increase(evalguard_http_duration_seconds_count{route=\"/agent\",outcome=\"ok\"}[7d])) or vector(0)) / (sum(increase(evalguard_http_duration_seconds_count{route=\"/agent\"}[7d])) > 0)",
           "range": false,
           "legendFormat": "HTTP success",
           "instant": true
@@ -100,23 +103,23 @@
     {
       "id": 201,
       "type": "stat",
-      "title": "Verified refunds \u00b7 7 days",
-      "description": "Observed synthetic activity during the past seven days.",
+      "title": "Verified refunds",
+      "description": "Observed synthetic activity over the past seven days.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
-        "x": 5,
+        "x": 6,
         "y": 4,
-        "w": 5,
+        "w": 6,
         "h": 5
       },
       "fieldConfig": {
         "defaults": {
           "noValue": "No samples",
           "unit": "percentunit",
-          "decimals": 1,
+          "decimals": 0,
           "color": {
             "mode": "thresholds"
           },
@@ -141,8 +144,8 @@
       },
       "options": {
         "colorMode": "value",
-        "graphMode": "area",
-        "justifyMode": "left",
+        "graphMode": "none",
+        "justifyMode": "center",
         "textMode": "value",
         "reduceOptions": {
           "calcs": [
@@ -150,6 +153,9 @@
           ],
           "fields": "",
           "values": false
+        },
+        "text": {
+          "valueSize": 60
         }
       },
       "targets": [
@@ -159,7 +165,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(increase(evalguard_refund_evaluations_total{verdict=\"PASS\"}[7d])) / sum(increase(evalguard_refund_evaluations_total[7d]))",
+          "expr": "sum(increase(evalguard_refund_evaluations_total{verdict=\"PASS\"}[7d])) / (sum(increase(evalguard_refund_evaluations_total[7d])) > 0)",
           "range": false,
           "legendFormat": "Verified refunds",
           "instant": true
@@ -167,83 +173,18 @@
       ]
     },
     {
-      "id": 202,
-      "type": "stat",
-      "title": "Duplicate refunds \u00b7 7 days",
-      "description": "Observed synthetic activity during the past seven days.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 10,
-        "y": 4,
-        "w": 5,
-        "h": 5
-      },
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "No samples",
-          "unit": "short",
-          "decimals": 0,
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 0.01
-              }
-            ]
-          }
-        }
-      },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "area",
-        "justifyMode": "left",
-        "textMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum(increase(evalguard_refund_evaluations_total{verdict=\"DUPLICATE\"}[7d]))",
-          "range": false,
-          "legendFormat": "Duplicate refunds",
-          "instant": true
-        }
-      ]
-    },
-    {
       "id": 203,
       "type": "stat",
-      "title": "Excess USD \u00b7 7 days",
-      "description": "Observed synthetic activity during the past seven days.",
+      "title": "Excess paid",
+      "description": "Observed synthetic activity over the past seven days.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
-        "x": 15,
+        "x": 12,
         "y": 4,
-        "w": 5,
+        "w": 6,
         "h": 5
       },
       "fieldConfig": {
@@ -271,8 +212,8 @@
       },
       "options": {
         "colorMode": "value",
-        "graphMode": "area",
-        "justifyMode": "left",
+        "graphMode": "none",
+        "justifyMode": "center",
         "textMode": "value",
         "reduceOptions": {
           "calcs": [
@@ -280,6 +221,9 @@
           ],
           "fields": "",
           "values": false
+        },
+        "text": {
+          "valueSize": 60
         }
       },
       "targets": [
@@ -299,16 +243,16 @@
     {
       "id": 204,
       "type": "stat",
-      "title": "Refunds saved by guard \u00b7 7 days",
-      "description": "Observed synthetic activity during the past seven days.",
+      "title": "Duplicates prevented",
+      "description": "Observed synthetic activity over the past seven days.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
-        "x": 20,
+        "x": 18,
         "y": 4,
-        "w": 4,
+        "w": 6,
         "h": 5
       },
       "fieldConfig": {
@@ -332,8 +276,8 @@
       },
       "options": {
         "colorMode": "value",
-        "graphMode": "area",
-        "justifyMode": "left",
+        "graphMode": "none",
+        "justifyMode": "center",
         "textMode": "value",
         "reduceOptions": {
           "calcs": [
@@ -341,6 +285,9 @@
           ],
           "fields": "",
           "values": false
+        },
+        "text": {
+          "valueSize": 60
         }
       },
       "targets": [
@@ -358,8 +305,21 @@
       ]
     },
     {
+      "id": 210,
+      "type": "row",
+      "title": "Refund outcomes",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
       "id": 1,
-      "title": "Refund evaluations",
+      "title": "Ledger verdicts by policy",
       "type": "timeseries",
       "description": "Independent outcomes from committed SQLite payments over the last 5 minutes.",
       "datasource": {
@@ -368,9 +328,9 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 10,
         "w": 12,
-        "h": 7
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -452,7 +412,7 @@
     },
     {
       "id": 2,
-      "title": "Duplicate refunds and guard suppressions",
+      "title": "Duplicates and prevented repeats",
       "type": "timeseries",
       "description": "The guarded retry returns the original receipt after its simulated deadline.",
       "datasource": {
@@ -461,9 +421,9 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 9,
+        "y": 10,
         "w": 12,
-        "h": 7
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -524,8 +484,21 @@
       ]
     },
     {
+      "id": 211,
+      "type": "row",
+      "title": "Cost and quality",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
       "id": 3,
-      "title": "Excess synthetic refunds",
+      "title": "Excess refund spend",
       "type": "timeseries",
       "description": "Rolling excess paid in USD from the synthetic ledger.",
       "datasource": {
@@ -534,9 +507,9 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 16,
+        "y": 19,
         "w": 12,
-        "h": 7
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -587,7 +560,7 @@
     },
     {
       "id": 10,
-      "title": "Prompt quality and sample volume",
+      "title": "Answer checks by prompt version",
       "type": "timeseries",
       "description": "Use matched fixture questions to compare v1 and v2. Counts exclude unscored answers.",
       "datasource": {
@@ -596,9 +569,9 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 16,
+        "y": 19,
         "w": 12,
-        "h": 7
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -679,8 +652,21 @@
       ]
     },
     {
+      "id": 212,
+      "type": "row",
+      "title": "Request performance",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
       "id": 5,
-      "title": "Request latency",
+      "title": "End-to-end response latency",
       "type": "timeseries",
       "description": "Select an exemplar for a trace, preferably a fault retained by the tail sampler.",
       "datasource": {
@@ -689,9 +675,9 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 28,
         "w": 12,
-        "h": 7
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -753,7 +739,7 @@
     },
     {
       "id": 8,
-      "title": "Estimated inference cost \u00b7 USD",
+      "title": "Estimated inference cost",
       "type": "timeseries",
       "description": "Modeled mock pricing is a calibration reference. Provider estimates use published token rates.",
       "datasource": {
@@ -762,9 +748,9 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 23,
+        "y": 28,
         "w": 12,
-        "h": 7
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {

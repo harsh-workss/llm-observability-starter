@@ -54,44 +54,66 @@ def make_portable(dashboard: dict, kinds: tuple[str, ...]) -> None:
 def judging_dashboard(template: dict) -> dict:
     """Keep fixed, aggregate queries compatible with externally shared dashboards."""
     panels = {panel["id"]: deepcopy(panel) for panel in template["panels"]}
+    requests = "evalguard_http_duration_seconds_count"
+    outcomes = "evalguard_refund_evaluations_total"
     summaries = (
-        (200, "HTTP 200 rate · 7 days", 'sum(increase(evalguard_http_duration_seconds_count{route="/agent",outcome="ok"}[7d])) / sum(increase(evalguard_http_duration_seconds_count{route="/agent"}[7d]))'),
-        (201, "Verified refunds · 7 days", 'sum(increase(evalguard_refund_evaluations_total{verdict="PASS"}[7d])) / sum(increase(evalguard_refund_evaluations_total[7d]))'),
-        (202, "Duplicate refunds · 7 days", 'sum(increase(evalguard_refund_evaluations_total{verdict="DUPLICATE"}[7d]))'),
-        (203, "Excess USD · 7 days", 'sum(increase(evalguard_refund_excess_minor_total{currency="USD"}[7d])) / 100'),
-        (204, "Refunds saved by guard · 7 days", 'sum(increase(evalguard_refund_guard_suppressions_total[7d]))'),
+        (200, "HTTP success", (
+            f'(sum(increase({requests}{{route="/agent",outcome="ok"}}[7d])) or vector(0)) / '
+            f'(sum(increase({requests}{{route="/agent"}}[7d])) > 0)'
+        )),
+        (201, "Verified refunds", (
+            f'sum(increase({outcomes}{{verdict="PASS"}}[7d])) / '
+            f'(sum(increase({outcomes}[7d])) > 0)'
+        )),
+        (203, "Excess paid", 'sum(increase(evalguard_refund_excess_minor_total{currency="USD"}[7d])) / 100'),
+        (204, "Duplicates prevented", 'sum(increase(evalguard_refund_guard_suppressions_total[7d]))'),
     )
-    note = {
-        "id": 190, "type": "text", "title": "Can a successful request issue two refunds?",
+    intro = {
+        "id": 190, "type": "text", "title": "Refund integrity investigation",
         "gridPos": {"x": 0, "y": 0, "w": 24, "h": 4},
         "options": {"mode": "markdown", "content": (
-            "The synthetic tool commits $137.50 and then times out. Changing the command key can "
-            "produce a second payment. Reusing the key returns the original receipt. EvalGuard "
-            "reads the committed SQLite payments independently. The panels show observed demo traffic."
+            "**A committed refund timed out before the agent received its receipt.** "
+            "Compare request success with the SQLite outcome check. "
+            "A stable retry key returns the original receipt.\n\n"
+            "**Live telemetry** ? The four summary cards cover seven days. "
+            "Charts follow the dashboard time range."
         )},
     }
-    layout = [note]
+    layout = [intro]
     for position, (panel_id, title, query) in enumerate(summaries):
         panel = panels[panel_id]
         panel["title"] = title
-        panel["description"] = "Observed synthetic activity during the past seven days."
-        panel["gridPos"] = {"x": 5 * position, "y": 4, "w": 4 if position == 4 else 5, "h": 5}
+        panel["description"] = "Observed synthetic activity over the past seven days."
+        panel["gridPos"] = {"x": 6 * position, "y": 4, "w": 6, "h": 5}
         panel["targets"][0].update(expr=query, instant=True, range=False)
+        panel["options"].update(colorMode="value", graphMode="none", textMode="value",
+                                justifyMode="center", text={"valueSize": 60})
         if panel_id in {200, 201}:
-            panel["fieldConfig"]["defaults"]["unit"] = "percentunit"
+            panel["fieldConfig"]["defaults"].update(unit="percentunit", decimals=0)
         layout.append(panel)
 
-    chart_groups = ((1, 2), (3, 10), (5, 8))
-    for row, group in enumerate(chart_groups):
-        for column, panel_id in enumerate(group):
+    chart_groups = (
+        ("Refund outcomes", (1, 2), ("Ledger verdicts by policy", "Duplicates and prevented repeats")),
+        ("Cost and quality", (3, 10), ("Excess refund spend", "Answer checks by prompt version")),
+        ("Request performance", (5, 8), ("End-to-end response latency", "Estimated inference cost")),
+    )
+    cursor = 9
+    for index, (title, ids, titles) in enumerate(chart_groups):
+        layout.append({
+            "id": 210 + index, "type": "row", "title": title, "collapsed": False,
+            "gridPos": {"x": 0, "y": cursor, "w": 24, "h": 1}, "panels": [],
+        })
+        for column, (panel_id, panel_title) in enumerate(zip(ids, titles)):
             panel = panels[panel_id]
-            panel["gridPos"] = {"x": column * 12, "y": 9 + row * 7, "w": 12, "h": 7}
+            panel["title"] = panel_title
+            panel["gridPos"] = {"x": column * 12, "y": cursor + 1, "w": 12, "h": 8}
             for target in panel["targets"]:
                 target.pop("exemplar", None)
             layout.append(panel)
+        cursor += 9
     return {
         "uid": JUDGE_UID, "title": "EvalGuard | Refund Integrity", "schemaVersion": template["schemaVersion"],
-        "tags": ["evalguard", "hackathon"], "timezone": "browser", "time": {"from": "now-24h", "to": "now"},
+        "tags": ["evalguard", "hackathon"], "timezone": "browser", "time": {"from": "now-1h", "to": "now"},
         "refresh": "30s", "panels": layout,
     }
 
