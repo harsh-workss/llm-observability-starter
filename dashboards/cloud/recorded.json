@@ -1,0 +1,168 @@
+{
+  "title": "EvalGuard | Recorded Refund Investigation",
+  "uid": "evalguard-recorded",
+  "schemaVersion": 40,
+  "tags": [
+    "evalguard",
+    "recorded-run"
+  ],
+  "timezone": "utc",
+  "editable": true,
+  "refresh": "",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "Recorded run",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "The refund tool committed $137.50 before responding with an injected HTTP 504. EvalGuard checked the SQLite ledger after each retry.\n\n**Captured UTC:** 2026-12-19T10:05:33+00:00 ? **Inference:** openai/gpt-oss-20b (groq) ? **Scope:** two synthetic refunds. Metrics, logs and spans were captured from the local OpenTelemetry stream."
+      }
+    },
+    {
+      "id": 2,
+      "type": "text",
+      "title": "HTTP 200",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 5,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "## 2 / 2\n\nAPI responses succeeded"
+      }
+    },
+    {
+      "id": 3,
+      "type": "text",
+      "title": "Verified refunds",
+      "gridPos": {
+        "x": 5,
+        "y": 4,
+        "w": 5,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "## 1 / 2\n\nSQLite outcome checks passed"
+      }
+    },
+    {
+      "id": 4,
+      "type": "text",
+      "title": "Duplicate refunds",
+      "gridPos": {
+        "x": 10,
+        "y": 4,
+        "w": 5,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "## 1\n\nOne logical refund was paid twice"
+      }
+    },
+    {
+      "id": 5,
+      "type": "text",
+      "title": "Excess paid",
+      "gridPos": {
+        "x": 15,
+        "y": 4,
+        "w": 5,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "## $137.50\n\nSynthetic USD"
+      }
+    },
+    {
+      "id": 6,
+      "type": "text",
+      "title": "Guard suppressions",
+      "gridPos": {
+        "x": 20,
+        "y": 4,
+        "w": 4,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "## 1\n\nRetry returned the original receipt"
+      }
+    },
+    {
+      "id": 7,
+      "type": "text",
+      "title": "Ledger reconciliation",
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "| Retry policy | HTTP | Tool attempts | Payments | Total paid | Verdict |\n| --- | --- | --- | --- | --- | --- |\n| Unguarded | 200 | 2 | 2 | $275.00 | DUPLICATE |\n| Guarded | 200 | 2 | 1 | $137.50 | PASS |"
+      }
+    },
+    {
+      "id": 8,
+      "type": "text",
+      "title": "Unguarded trace",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 13
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Trace ID\n\n    aefbfd1608f174ddee7c2add36b3586b\n\n| Span | Start ms | Duration ms | Evidence |\n| --- | --- | --- | --- |\n| POST /agent | 0.0 | 1,899.0 | 200 |\n| rag.retrieve | 3.0 | 1.9 | ? |\n| prompt.build | 4.9 | 0.0 | ? |\n| chat groq | 4.9 | 1,404.5 | ? |\n| mcp.http.call | 1,410.4 | 225.6 | 504 |\n| refund.attempt | 1,410.4 | 225.6 | ? |\n| refund.ledger.write | 1,621.9 | 13.0 | ledger.commit |\n| refund.attempt | 1,636.0 | 259.2 | ? |\n| mcp.http.call | 1,637.0 | 258.1 | 200 |\n| refund.ledger.write | 1,880.8 | 9.3 | ledger.commit |\n| refund.evaluate | 1,895.2 | 2.5 | ? |"
+      }
+    },
+    {
+      "id": 9,
+      "type": "text",
+      "title": "Guarded trace",
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 13
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Trace ID\n\n    485864ed079f7a4a70992d844d23e53a\n\n| Span | Start ms | Duration ms | Evidence |\n| --- | --- | --- | --- |\n| rag.retrieve | 0.0 | 0.0 | ? |\n| prompt.build | 0.0 | 0.0 | ? |\n| chat groq | 0.0 | 872.9 | ? |\n| POST /agent | 0.0 | 1,295.3 | 200 |\n| mcp.http.call | 874.0 | 214.2 | 504 |\n| refund.attempt | 874.0 | 214.2 | ? |\n| refund.ledger.write | 1,075.6 | 9.4 | ledger.commit |\n| mcp.http.call | 1,088.2 | 203.2 | 200 |\n| refund.attempt | 1,088.2 | 203.2 | ? |\n| refund.ledger.write | 1,279.9 | 0.0 | ledger.receipt_reused |\n| refund.evaluate | 1,291.4 | 0.0 | ? |"
+      }
+    },
+    {
+      "id": 10,
+      "type": "text",
+      "title": "Correlated refund logs",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 11
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "| UTC | Trace | Event | Captured attributes |\n| --- | --- | --- | --- |\n| 00:00:00.000 | unguarded | ledger_commit | amount_minor=13750 ? currency=USD |\n| 00:00:00.000 | unguarded | refund_timeout | amount_minor=13750 ? currency=USD |\n| 00:00:00.000 | unguarded | refund_retry | attempt=2 |\n| 00:00:00.000 | unguarded | ledger_commit | amount_minor=13750 ? currency=USD |\n| 00:00:00.000 | unguarded | refund_evaluated | attempts=2 ? amount_minor=13750 ? currency=USD ? verdict=DUPLICATE ? payments=2 |\n| 00:00:00.000 | guarded | ledger_commit | amount_minor=13750 ? currency=USD |\n| 00:00:00.000 | guarded | refund_timeout | amount_minor=13750 ? currency=USD |\n| 00:00:00.000 | guarded | refund_retry | attempt=2 |\n| 00:00:00.000 | guarded | receipt_reused | amount_minor=13750 ? currency=USD |\n| 00:00:00.000 | guarded | refund_evaluated | attempts=2 ? amount_minor=0 ? currency=USD ? verdict=PASS ? payments=1 |"
+      }
+    }
+  ]
+}

@@ -1,26 +1,45 @@
-# Neuralogs judging submission
+# Neuralogs hackathon submission
 
-| Form field | Prepared response |
+| Field | Entry |
 | --- | --- |
-| Team name | Neuralogs |
+| Team | Neuralogs |
+| Project | EvalGuard |
+| Track | Track 4, Observability for AI: Monitoring an LLM-Powered Application |
+| Repository | https://github.com/harsh-workss/llm-observability-starter |
 | Team lead | Sumeet Gupta |
-| Team lead email | Confirm the submission address before entering it. |
-| Track | Observability for AI: Monitoring an LLM App |
-| Project repository | https://github.com/Sumeetbeginner/neuralog-evalguard |
-| Grafana link | Use the published `EvalGuard \| Refund Integrity` dashboard and verify it in a signed-out browser. |
-| Screenshot | Capture one PNG under 10 MB from the live metrics dashboard after generating evidence. |
-| Technology | Grafana, Prometheus, Loki, Tempo, OpenTelemetry, Docker, AI/LLM Tools. In **Other** enter FastAPI, Groq Cloud, SQLite, and Grafana MCP where verified. |
+| Official requirements | [Problem statement](../PROBLEM_STATEMENT.md) |
+| Technology | FastAPI, Groq Cloud, SQLite, OpenTelemetry, Grafana, Prometheus, Loki, Tempo, Grafana MCP, Docker Compose |
+| Grafana evidence | Import the [recorded dashboard](../dashboards/cloud/recorded.json) for a fixed view, or the [live template](../dashboards/cloud/live.json) for a stack receiving telemetry. |
+| Form items to confirm | Contact email, public Grafana URL, screenshot, and final consent. |
 
-## Solution description
+## Problem and solution
 
-EvalGuard verifies whether an AI support agent actually completed a refund. In a synthetic $137.50 scenario, an HTTP tool commits the payment and then times out. An unguarded retry writes a second payment, even though the final API response is HTTP 200. A guarded retry reuses its idempotency key and returns the original receipt. EvalGuard independently checks committed SQLite rows and correlates the outcome with OpenTelemetry traces, metrics, logs, and live investigation through Grafana MCP when connected.
+A customer-support agent can report success after a refund retry even if the customer was paid twice. A timeout can happen after the payment has committed, so the caller cannot infer whether it is safe to issue a new command. In EvalGuard, the unguarded path retries with a new key. The guarded path reuses its original idempotency key and retrieves the first receipt. An independent evaluator reconciles the intended operation against committed SQLite rows and attaches the verdict to its trace.
 
-## Findings to enter after verification
+The support workflows also record retrieval and response quality, prompt version, token use, estimated cost, and time to first token. OpenTelemetry carries the request across the HTTP tool boundary. Prometheus covers aggregates, Tempo covers execution, and Loki carries structured events. Grafana MCP queries the configured backends during investigation.
 
-- In the unguarded case, the API returned HTTP 200 and two payments were committed for one operation. The excess payment was $137.50.
-- In the guarded case, the API returned HTTP 200 and SQLite held one payment. The retry returned the original receipt.
-- Report the dashboard’s actual duplicate count, excess USD and guard suppression count for its displayed time window. Keep the broader dashboard aggregates distinct from a single replay.
-- Only add observations for panels that have received real telemetry. Use the Grafana Cloud share link rather than `localhost` in the form.
+## Recorded evidence
+
+| Observed result | Unguarded | Guarded |
+| --- | ---: | ---: |
+| Outer HTTP status | 200 | 200 |
+| Tool attempts | 2 | 2 |
+| Committed payments | 2 | 1 |
+| Total paid | $275.00 | $137.50 |
+| Excess paid | $137.50 | $0.00 |
+| Independent verdict | DUPLICATE | PASS |
+
+The [recorded import](../dashboards/cloud/recorded.json) contains two actual local OpenTelemetry traces, ten structured events, and the refund counts from the same run using Groq. The dashboard uses fixed evidence panels. It renders without an exporter or data source. The refund amounts are synthetic.
+
+## Judge walkthrough
+
+1. Start the stack with `docker compose up -d --build` and open EvalGuard on port 8000. Use the [operator guide](OPERATOR.md) to configure Groq or offline inference.
+2. Click **Compare retries**. Both requests finish with HTTP 200. Open **Inspect DUPLICATE** and step through the commit, timeout, retry, and second receipt.
+3. Open the guarded recording and confirm that the retry reused the same key and receipt. Compare the two business verdicts.
+4. Open Grafana on port 3000. Follow the trace and structured logs for the chosen request. Once the signals arrive, try **Query Grafana MCP** in the Investigation view.
+5. For a fixed judging link, import the recorded JSON in Grafana Cloud, publish a snapshot, and check the generated URL in a signed-out browser. For live Cloud charts, configure telemetry export first.
+
+Local Groq inference and the captured refund evidence were verified. Check Compose startup, stored signal correlation, exemplar navigation, alert firing and recovery, and sampler savings on the judging machine. A public Grafana share URL still needs publishing.
 
 ## Prepare Grafana Cloud
 
@@ -39,5 +58,3 @@ uv run --env-file .env python -m demo.grafana_cloud --judge --upload
 ```
 
 For manual import, replace `--upload` with `--output evalguard-judges.json --judge` for the judging view. Select your stack’s Prometheus data source when Grafana asks. Use the judging view’s external sharing control after the metrics populate. Verify the link in a signed-out browser, then take the screenshot. The full private dashboard contains operational logs and trace links. [Grafana dashboard sharing](https://grafana.com/docs/grafana-cloud/learn-and-build/visualizations/dashboards/share-dashboards-panels/shared-dashboards/)
-
-The owner should confirm the form consent and submit only after the repository, external dashboard and screenshot have been checked.

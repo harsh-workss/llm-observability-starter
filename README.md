@@ -2,6 +2,15 @@
 
 A refund tool can commit a payment, time out, and commit a second payment on retry. EvalGuard compares the intended refund to SQLite receipts independently of the HTTP response and model text.
 
+## Neuralogs hackathon submission
+
+- [Official Track 4 problem statement](PROBLEM_STATEMENT.md)
+- [Submission details, results, and judge walkthrough](docs/SUBMISSION.md)
+- [Recorded Grafana dashboard for offline review](dashboards/cloud/recorded.json)
+- [Live Grafana Cloud dashboard template](dashboards/cloud/live.json)
+
+In a captured Groq Cloud run, both refund requests returned HTTP 200. The unguarded retry issued two payments totaling $275.00. The guarded retry reused its receipt and paid only the intended $137.50. The recorded Grafana dashboard includes the two traces and the correlated events.
+
 ## Start here
 
 Copy `.env.example` to `.env`. For Groq Cloud set `LLM_MODE=groq` and `GROQ_API_KEY` in that local file. Mock mode supports offline inference after the initial build.
