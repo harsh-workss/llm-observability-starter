@@ -83,6 +83,7 @@ def record_inference(
     cost = compute_cost(price_model, input_tokens, output_tokens)
     if cost is None:
         return
+    result.update(cost_usd=cost, cost_inr=cost * fx_rate)
     estimate_type = "modeled_mock" if mode == "mock" else "published_price"
     span.set_attribute("evalguard.estimated_cost_usd", cost)
     span.set_attribute("evalguard.cost_estimate_type", estimate_type)

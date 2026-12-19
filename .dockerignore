@@ -1,0 +1,8 @@
+*
+!demo/
+!sdk/
+!pyproject.toml
+!uv.lock
+**/__pycache__
+**/.env*
+**/*.sqlite3*

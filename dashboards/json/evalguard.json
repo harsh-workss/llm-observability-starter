@@ -1,8 +1,8 @@
 {
-  "title": "EvalGuard | Support Observability",
+  "title": "EvalGuard  /  Support operations",
   "uid": "evalguard",
   "schemaVersion": 40,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "timezone": "browser",
   "refresh": "10s",
@@ -20,17 +20,415 @@
       "type": "link",
       "url": "http://localhost:8000/",
       "targetBlank": true
+    },
+    {
+      "title": "Investigate a request",
+      "type": "link",
+      "url": "http://localhost:8000/#activity",
+      "targetBlank": true
     }
   ],
   "panels": [
     {
+      "id": 200,
+      "type": "stat",
+      "title": "HTTP success",
+      "description": "Since API startup. Includes Ask, RAG and agent calls.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "unit": "percentunit",
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.95
+              },
+              {
+                "color": "green",
+                "value": 0.99
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "left",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(sum(evalguard_http_duration_seconds_count{outcome=\"ok\"}) or vector(0)) / (sum(evalguard_http_duration_seconds_count) > 0)",
+          "range": true,
+          "legendFormat": "HTTP success"
+        }
+      ]
+    },
+    {
+      "id": 201,
+      "type": "stat",
+      "title": "Verified refunds",
+      "description": "Passed ledger checks divided by evaluated refunds since startup. Target 99%.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "unit": "percentunit",
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.95
+              },
+              {
+                "color": "green",
+                "value": 0.99
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "left",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(evalguard_refund_evaluations_total{verdict=\"PASS\"}) / (sum(evalguard_refund_evaluations_total) > 0)",
+          "range": true,
+          "legendFormat": "Verified refunds"
+        }
+      ]
+    },
+    {
+      "id": 202,
+      "type": "stat",
+      "title": "Duplicate refunds",
+      "description": "Operations with multiple committed payments since startup.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.01
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "left",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(evalguard_refund_evaluations_total{verdict=\"DUPLICATE\"})",
+          "range": true,
+          "legendFormat": "Duplicate refunds"
+        }
+      ]
+    },
+    {
+      "id": 203,
+      "type": "stat",
+      "title": "Excess paid",
+      "description": "Synthetic USD paid above the intended amount since startup.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "unit": "currencyUSD",
+          "decimals": 2,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.01
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "left",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(evalguard_refund_excess_minor_total{currency=\"USD\"}) / 100",
+          "range": true,
+          "legendFormat": "Excess paid"
+        }
+      ]
+    },
+    {
+      "id": 204,
+      "type": "stat",
+      "title": "Retries blocked",
+      "description": "Retries that returned a previous receipt without another payment since startup.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "left",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(evalguard_refund_guard_suppressions_total)",
+          "range": true,
+          "legendFormat": "Retries blocked"
+        }
+      ]
+    },
+    {
+      "id": 205,
+      "type": "stat",
+      "title": "P95 first token",
+      "description": "95th percentile to first visible content over two minutes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No samples",
+          "unit": "s",
+          "decimals": 2,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1.5
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "left",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(evalguard_ttft_seconds_bucket[2m])))",
+          "range": true,
+          "legendFormat": "P95 first token"
+        }
+      ]
+    },
+    {
       "type": "row",
-      "title": "Business correctness",
+      "title": "01   /   Refund integrity",
       "id": 100,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 0,
+        "y": 5,
         "w": 24,
         "h": 1
       },
@@ -47,21 +445,72 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 1,
+        "y": 6,
         "w": 8,
         "h": 6
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "stepAfter"
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*(DUPLICATE|MISSING|INCORRECT_PAYMENT|ungrounded|empty|poor).*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*(pass|PASS).*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -71,7 +520,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (verdict, refund_mode) (increase(evalguard_refund_evaluations_total[5m]))",
+          "expr": "sum by (verdict, refund_mode) (increase(evalguard_refund_evaluations_total[5m])) > 0",
           "legendFormat": "{{verdict}} · {{refund_mode}}",
           "refId": "A",
           "range": true,
@@ -90,13 +539,25 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 1,
+        "y": 6,
         "w": 8,
         "h": 6
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "stepAfter"
+          }
         },
         "overrides": []
       },
@@ -104,7 +565,15 @@
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -145,13 +614,25 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 1,
+        "y": 6,
         "w": 8,
         "h": 6
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyUSD"
+          "unit": "currencyUSD",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "stepAfter"
+          }
         },
         "overrides": []
       },
@@ -159,7 +640,15 @@
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -179,12 +668,12 @@
     },
     {
       "type": "row",
-      "title": "Requests and model inference",
+      "title": "02   /   Traffic, latency and inference spend",
       "id": 107,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 7,
+        "y": 12,
         "w": 24,
         "h": 1
       },
@@ -201,13 +690,25 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 8,
+        "y": 13,
         "w": 8,
         "h": 7
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "linear"
+          }
         },
         "overrides": []
       },
@@ -215,7 +716,15 @@
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -244,13 +753,25 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 8,
+        "y": 13,
         "w": 8,
         "h": 7
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "linear"
+          }
         },
         "overrides": []
       },
@@ -258,7 +779,15 @@
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -299,13 +828,25 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 8,
+        "y": 13,
         "w": 8,
         "h": 7
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "linear"
+          }
         },
         "overrides": []
       },
@@ -313,7 +854,15 @@
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -354,13 +903,25 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 15,
+        "y": 20,
         "w": 8,
         "h": 7
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "linear"
+          }
         },
         "overrides": []
       },
@@ -368,7 +929,15 @@
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -397,13 +966,26 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 15,
+        "y": 20,
         "w": 8,
         "h": 7
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyUSD"
+          "unit": "currencyUSD",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "linear"
+          },
+          "decimals": 6
         },
         "overrides": []
       },
@@ -411,7 +993,15 @@
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -440,13 +1030,26 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 15,
+        "y": 20,
         "w": 8,
         "h": 7
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyINR"
+          "unit": "currencyINR",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "linear"
+          },
+          "decimals": 6
         },
         "overrides": []
       },
@@ -454,7 +1057,15 @@
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -474,12 +1085,12 @@
     },
     {
       "type": "row",
-      "title": "Retrieval, response, and tools",
+      "title": "03   /   Answer quality and service objectives",
       "id": 122,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 27,
         "w": 24,
         "h": 1
       },
@@ -496,21 +1107,72 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 28,
         "w": 8,
         "h": 7
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "stepAfter"
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*(DUPLICATE|MISSING|INCORRECT_PAYMENT|ungrounded|empty|poor).*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*(pass|PASS).*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -520,7 +1182,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (prompt_version,verdict) (increase(evalguard_quality_evaluations_total{route=\"/rag\",check=\"answer\",verdict!=\"unscored\"}[5m]))",
+          "expr": "sum by (prompt_version,verdict) (increase(evalguard_quality_evaluations_total{route=\"/rag\",check=\"answer\",verdict!=\"unscored\"}[5m])) > 0",
           "legendFormat": "{{prompt_version}} · {{verdict}}",
           "refId": "A",
           "range": true,
@@ -539,21 +1201,72 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 23,
+        "y": 28,
         "w": 8,
         "h": 7
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "stepAfter"
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*(DUPLICATE|MISSING|INCORRECT_PAYMENT|ungrounded|empty|poor).*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*(pass|PASS).*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -563,7 +1276,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (prompt_version,verdict) (increase(evalguard_quality_evaluations_total{route=\"/rag\",check=\"retrieval\"}[5m]))",
+          "expr": "sum by (prompt_version,verdict) (increase(evalguard_quality_evaluations_total{route=\"/rag\",check=\"retrieval\"}[5m])) > 0",
           "legendFormat": "{{prompt_version}} · {{verdict}}",
           "refId": "A",
           "range": true,
@@ -582,13 +1295,25 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 23,
+        "y": 28,
         "w": 8,
         "h": 7
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "linear"
+          }
         },
         "overrides": []
       },
@@ -596,7 +1321,15 @@
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -649,13 +1382,25 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 30,
+        "y": 35,
         "w": 8,
         "h": 6
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "linear"
+          }
         },
         "overrides": []
       },
@@ -663,7 +1408,15 @@
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -692,13 +1445,27 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 30,
+        "y": 35,
         "w": 8,
         "h": 6
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit"
+          "unit": "percentunit",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "linear"
+          },
+          "max": 1,
+          "decimals": 1
         },
         "overrides": []
       },
@@ -706,7 +1473,15 @@
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -747,13 +1522,27 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 30,
+        "y": 35,
         "w": 8,
         "h": 6
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit"
+          "unit": "percentunit",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "lineInterpolation": "linear"
+          },
+          "max": 1,
+          "decimals": 1
         },
         "overrides": []
       },
@@ -761,7 +1550,15 @@
         "legend": {
           "showLegend": true,
           "placement": "bottom",
-          "displayMode": "list"
+          "displayMode": "list",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
         }
       },
       "targets": [
@@ -793,12 +1590,12 @@
     },
     {
       "type": "row",
-      "title": "Incident investigation",
+      "title": "04   /   Incident evidence",
       "id": 136,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 36,
+        "y": 41,
         "w": 24,
         "h": 1
       },
@@ -814,7 +1611,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 37,
+        "y": 42,
         "w": 16,
         "h": 9
       },
@@ -822,7 +1619,10 @@
         "showTime": true,
         "showLabels": false,
         "wrapLogMessage": true,
-        "sortOrder": "Descending"
+        "sortOrder": "Descending",
+        "showCommonLabels": false,
+        "enableLogDetails": true,
+        "showLogContextToggle": true
       },
       "targets": [
         {
@@ -833,7 +1633,7 @@
           },
           "editorMode": "code",
           "queryType": "range",
-          "expr": "{service_name=\"customer-support-demo\"} | json | event=~\"refund_evaluated|refund_timeout|refund_retry|answer_evaluated|retrieval_evaluated|mcp_retry_loop\""
+          "expr": "{service_name=\"customer-support-demo\"} | json | event=~\"ledger_commit|receipt_reused|refund_evaluated|refund_timeout|refund_retry|answer_evaluated|retrieval_evaluated|mcp_retry_loop\""
         }
       ]
     },
@@ -843,7 +1643,7 @@
       "title": "Local alert states",
       "gridPos": {
         "x": 16,
-        "y": 37,
+        "y": 42,
         "w": 8,
         "h": 9
       },
@@ -856,5 +1656,6 @@
         "maxItems": 12
       }
     }
-  ]
+  ],
+  "graphTooltip": 1
 }

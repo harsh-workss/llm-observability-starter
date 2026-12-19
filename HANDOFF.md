@@ -1,4 +1,13 @@
-# EvalGuard handoff
+# EvalGuard transfer
+
+Use [the current setup and presentation guide](docs/OPERATOR.md) on the target laptop. The prior notes below describe an earlier snapshot and a different workstation.
+
+- This revision adds live Groq refund controls, isolated normal and retry runs, actual HTTP and SQLite event recordings, read-only replay, scoped comparison, a separate ASK path, reference evidence, native Grafana summary panels and official Grafana MCP queries.
+- Verified 66 Python tests with external OTLP disabled, Compose configuration parsing, script syntax and a fixture-backed Chrome check of final comparison, replay and responsive navigation. Earlier live Groq checks covered a support question and refund flows before the final replay changes.
+- Still verify the image build, provisioning, collector compatibility, exemplars, redaction in stored telemetry, alert firing and recovery, sampling savings and real MCP results together on the target machine. No production readiness or end-to-end stack validation is claimed.
+- Run a single API worker. The last 100 event recordings live in memory. Historical SQLite receipts survive application restarts. The frontend uses explicit controls for synthetic refund actions.
+
+## Historical notes
 
 Last updated 19 December 2026. This repository implements Neuralogs' Track 4 customer-support observability project on top of the organizer starter at `6ecaee221d406a9d5da40641a1883b9711fb0d67`.
 

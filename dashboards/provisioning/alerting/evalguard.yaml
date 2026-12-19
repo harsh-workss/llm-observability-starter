@@ -2,7 +2,7 @@ apiVersion: 1
 
 groups:
   - orgId: 1
-    name: EvalGuard demo thresholds
+    name: EvalGuard support operations
     folder: EvalGuard
     interval: 15s
     rules:
@@ -21,7 +21,7 @@ groups:
                 uid: prometheus
               editorMode: code
               expr: >-
-                ((sum(increase(evalguard_refund_evaluations_total{verdict!="PASS"}[5m])) + sum(increase(evalguard_quality_evaluations_total{check="answer",verdict="empty"}[5m]))) > bool 0.5) or vector(0)
+                ((sum(increase(evalguard_refund_evaluations_total{verdict!="PASS"}[5m])) + sum(increase(evalguard_quality_evaluations_total{check="answer",verdict=~"empty|ungrounded"}[5m]))) > bool 0.5) or vector(0)
               instant: true
               range: false
               refId: A
@@ -60,7 +60,7 @@ groups:
           __panelId__: "16"
           summary: A payment or answer evaluator detected an incorrect outcome after a successful HTTP response.
           description: Open the verdict logs, follow the trace, and replay the refund with the stable operation key.
-          runbook_url: http://localhost:8000/#workbench
+          runbook_url: http://localhost:8000/#activity
         labels:
           severity: critical
           service: evalguard
@@ -94,7 +94,7 @@ groups:
           __panelId__: "11"
           summary: At least two RAG requests in five minutes failed the reference-document check.
           description: Look up retrieval_evaluated in Loki and inspect the retrieval span and source count.
-          runbook_url: http://localhost:8000/#workbench
+          runbook_url: http://localhost:8000/#activity
         labels:
           severity: warning
           service: evalguard
@@ -128,7 +128,7 @@ groups:
           __panelId__: "12"
           summary: A single agent request issued at least three HTTP tool attempts.
           description: Follow mcp_retry_loop to the Tempo waterfall and inspect the attempt count and upstream status.
-          runbook_url: http://localhost:8000/#workbench
+          runbook_url: http://localhost:8000/#activity
         labels:
           severity: warning
           service: evalguard
@@ -159,12 +159,12 @@ groups:
                     +
                     (
                       (
-                        sum(increase(evalguard_estimated_cost_usd_total{route="/rag",prompt_version="v2",model_mode="mock"}[5m]))
+                        sum(increase(evalguard_estimated_cost_usd_total{route="/rag",prompt_version="v2",model_mode=~"mock|groq"}[5m]))
                         / sum(increase(evalguard_quality_evaluations_total{route="/rag",check="answer",prompt_version="v2",verdict!="unscored"}[5m]))
                       )
                       > bool 3 *
                       (
-                        sum(increase(evalguard_estimated_cost_usd_total{route="/rag",prompt_version="v1",model_mode="mock"}[5m]))
+                        sum(increase(evalguard_estimated_cost_usd_total{route="/rag",prompt_version="v1",model_mode=~"mock|groq"}[5m]))
                         / sum(increase(evalguard_quality_evaluations_total{route="/rag",check="answer",prompt_version="v1",verdict!="unscored"}[5m]))
                       )
                     ), 1
@@ -183,9 +183,9 @@ groups:
         annotations:
           __dashboardUid__: evalguard
           __panelId__: "10"
-          summary: With at least three evaluated fixtures per variant, v2 failure rate increased by over 20 points or modeled mock cost exceeded three times v1.
+          summary: With at least three evaluated fixtures per variant, v2 failure rate increased by over 20 points or estimated cost exceeded three times v1.
           description: Compare matched fixture requests in the dashboard and open a failed v2 evidence log.
-          runbook_url: http://localhost:8000/#workbench
+          runbook_url: http://localhost:8000/#activity
         labels:
           severity: warning
           service: evalguard

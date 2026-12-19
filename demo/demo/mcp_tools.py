@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from .refunds import CommandConflict, DEMO_AMOUNT_MINOR, DEMO_CURRENCY
-from .telemetry import ObservedRoute, get_signals
+from .telemetry import capture, ObservedRoute, get_signals
 
 router = APIRouter(prefix="/mcp/tools", tags=["MCP Tools"], route_class=ObservedRoute)
 
@@ -102,10 +102,16 @@ def refund_payment(command: RefundCommand, request: Request) -> dict[str, Any]:
                 )
             except CommandConflict:
                 raise HTTPException(409, "Conflicting synthetic refund command") from None
+            event = "ledger_commit" if created else "receipt_reused"
+            capture(event, key=str(command.command_key), receipt=payment.receipt,
+                    amount_minor=payment.amount_minor, currency=payment.currency)
+            signals.evidence(event, tool="refund_payment", amount_minor=payment.amount_minor,
+                             currency=payment.currency)
             write_span.add_event("ledger.commit" if created else "ledger.receipt_reused", {
                 "refund.amount_minor": payment.amount_minor, "refund.currency": payment.currency,
             })
         if created and command.timeout_after_commit:
+            capture("timeout_after_commit", status=504)
             tool_span.add_event("refund.timeout_after_commit")
             signals.evidence("refund_timeout", warning=True, tool="refund_payment",
                              amount_minor=payment.amount_minor, currency=payment.currency)

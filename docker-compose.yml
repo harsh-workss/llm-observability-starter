@@ -1,12 +1,13 @@
 services:
   otel-lgtm:
     image: grafana/otel-lgtm:latest
-    mem_limit: 1g
+    mem_limit: 2g
     ports:
       - "127.0.0.1:3000:3000"
       - "127.0.0.1:4317:4317"
       - "127.0.0.1:4318:4318"
     environment:
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /evalguard/dashboards/evalguard.json
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_PATHS_PROVISIONING: /evalguard/provisioning
@@ -19,7 +20,7 @@ services:
     build:
       context: .
       dockerfile: demo/Dockerfile
-    mem_limit: 256m
+    mem_limit: 512m
     ports:
       - "127.0.0.1:8000:8000"
     environment:
@@ -28,6 +29,9 @@ services:
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
       EVALGUARD_USD_INR: ${EVALGUARD_USD_INR:-85}
       OTLP_ENDPOINT: http://otel-lgtm:4317
+      GRAFANA_URL: http://otel-lgtm:3000
+      GRAFANA_USERNAME: ${GRAFANA_ADMIN_USER:-admin}
+      GRAFANA_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       EVALGUARD_LEDGER: /var/lib/evalguard/refunds.sqlite3
     volumes:
       - refund-ledger:/var/lib/evalguard

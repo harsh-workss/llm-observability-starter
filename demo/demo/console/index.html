@@ -7,38 +7,67 @@
   <title>EvalGuard · Support observability</title>
   <link rel="stylesheet" href="/console/style.css">
   <script defer src="/console/app.js"></script>
+  <script defer src="/console/investigation.js"></script>
 </head>
 <body>
-  <a class="skip" href="#workbench">Skip to workbench</a>
+  <a class="skip" href="#workbench">Skip to workspace</a>
   <aside class="sidebar">
-    <a class="brand" href="#workbench"><span class="brand-mark" aria-hidden="true">E</span> EvalGuard</a>
+    <a class="brand" href="#workbench"><svg width="33" height="33" viewBox="0 0 32 32" fill="none"><path d="M3 5H29L25 11H3ZM3 14H22L18 20H3ZM3 23H16L12 29H3Z" fill="currentColor"/></svg> EvalGuard</a>
     <nav aria-label="Workbench sections">
-      <a href="#workbench" aria-current="location">Refund replay</a>
-      <a href="#support">Support lab</a>
-      <a href="#ledger">Ledger history</a>
+      <a href="#workbench">Refund verification</a><a href="#support">Inference</a><a href="#activity">Investigation</a>
+      <a href="#ledger">Ledger</a><a href="#architecture">Architecture</a>
     </nav>
     <div class="sidebar-bottom">
       <a id="grafana-nav" href="http://localhost:3000/d/evalguard" target="_blank" rel="noopener">Grafana ↗</a>
       <a href="/docs">API reference ↗</a>
-      <p>Neuralogs · Track 4</p>
+
     </div>
   </aside>
   <main>
     <header class="masthead">
       <div>
-        <p class="eyebrow">Support observability</p>
-        <h1>Refund investigation</h1>
-        <p>Follow a request from the support agent to the payment ledger.</p>
+        <p class="eyebrow">Support operations</p>
+        <h1 id="title">Refund verification</h1>
       </div>
       <div class="status"><span id="health-dot"></span><span id="health-label">Checking API</span></div>
     </header>
+    <div class="stats" id="stats"></div>
+    <section id="architecture">
+      <div class="replay-grid" id="components"></div>
+    </section>
+    <section id="activity">
+      <div class="card inspect" id="inspector" hidden>
+        <div class="card-top"><h2 id="run-title"></h2><button id="close">Close</button></div>
+        <p id="diagnosis"></p>
+        <div class="toolbar">
+          <button id="back">Restart replay</button><button id="step">Next step</button>
+          <button id="play">Play</button><button id="mcp">Query Grafana MCP</button>
+          <span id="trace-link"></span>
+        </div>
+        <div class="replay-grid">
+          <div class="timeline" id="steps"></div>
+          <div class="evidence"><p class="eyebrow">Recorded event</p>
+            <h3 id="stage"></h3><p id="explain"></p><div id="effects"></div>
+            <details><summary>Event data</summary><pre id="raw"></pre></details>
+          </div>
+        </div>
+        <div id="queries" role="status"></div>
+      </div>
+      <div class="section-title"><h2>Request history</h2><select id="filter" aria-label="Filter requests"><option value="">All requests</option><option value="issues">Issues only</option></select></div>
+      <p>Latest 100 requests in this process. Tempo keeps exceptional traces and samples routine traffic at 20%. Allow 20 seconds for export.</p>
+      <div class="card table-wrap"><table><thead><tr><th>Local time</th><th>Route</th><th>HTTP</th><th>Evaluation</th><th>Fault injection</th><th>Duration</th><th>Tokens</th><th>Recording</th></tr></thead><tbody id="events"></tbody></table></div>
+    </section>
 
     <section id="workbench" aria-labelledby="replay-heading">
       <div class="section-title">
-        <h2 id="replay-heading">Replay a refund</h2>
-        <button class="primary" id="run-both" type="button">Run both scenarios</button>
+        <h2 id="replay-heading">Did the customer get paid twice?</h2>
+        <div class="toolbar"><button id="reset">Clear comparison</button>
+        <button id="normal">Run without timeout</button>
+        <button class="primary" id="run-both" type="button">Compare retries</button></div>
       </div>
-      <div class="replay-grid">
+      <p>In the retry scenarios the tool commits $137.50, then returns a 504 instead of a receipt. Each run uses a separate synthetic order in SQLite. No money moves.</p>
+      <div id="comparison" hidden class="card"></div>
+      <p class="message" id="refund-message" role="status"></p><div class="replay-grid">
         <article class="card">
           <div class="card-top"><p class="eyebrow">Unguarded retry</p><span id="unguarded-verdict" class="pill">Ready</span></div>
           <h3>Retry with a new key</h3>
@@ -54,24 +83,23 @@
           <button class="secondary" id="run-guarded" type="button">Run guarded</button>
         </article>
       </div>
-      <p class="message" id="refund-message" role="status"></p>
     </section>
 
     <section id="support" aria-labelledby="support-heading">
-      <div class="section-title"><h2 id="support-heading">Support lab</h2></div>
+      <div class="section-title"><h2 id="support-heading">Evaluate a response</h2><a href="#activity">View requests &rarr;</a></div>
       <div class="card support-card">
         <form id="support-form">
-          <label for="fixture">Sample question</label>
-          <select id="fixture"><option value="">Choose a support fixture</option></select>
+          <label for="fixture">Reference case</label>
+          <select id="fixture"><option value="">Custom question</option></select>
           <label for="question">Question</label>
           <textarea id="question" rows="3" required maxlength="2000">Can I get a refund for my recent purchase?</textarea>
           <div class="form-grid">
             <div><label for="route">Workflow</label><select id="route">
-              <option value="/rag">RAG lookup</option><option value="/agent">Agent with tools</option><option value="/ask">Ask</option>
+              <option value="/rag">RAG lookup</option><option value="/agent">Agent with tools</option><option value="/ask">Ask without retrieval</option>
             </select></div>
             <div><label for="version">Prompt</label><select id="version"><option>v1</option><option>v2</option></select></div>
-            <div><label for="fault">Scenario</label><select id="fault">
-              <option value="">Healthy</option><option value="poor_retrieval">Poor retrieval</option>
+            <div><label for="fault">Fault injection</label><select id="fault">
+              <option value="">None</option><option value="poor_retrieval">Poor retrieval</option>
               <option value="silent_bad">Silent empty answer</option><option value="v2_regression">v2 regression</option>
               <option value="mcp_retry_loop">MCP retry loop</option><option value="slow_rag">Slow retrieval</option>
               <option value="rate_limit">Rate limit</option>
@@ -80,7 +108,11 @@
           <div class="actions"><button class="primary" id="send-question" type="submit">Run query</button>
             <button class="secondary" id="compare-prompts" type="button">Compare v1 and v2</button></div>
         </form>
-        <div id="support-result" class="support-result" aria-live="polite"><p>Results will show retrieval quality, answer quality, and model usage.</p></div>
+        <div id="support-result" class="support-result" aria-live="polite"><h3>Evaluation pipeline</h3><ol>
+<li><strong>Retrieve policy</strong><p>Check the retrieved sources against the reference case.</p></li>
+<li><strong>Generate response</strong><p>Measure time to first token, usage and estimated cost.</p></li>
+<li><strong>Verify the answer</strong><p>Check required facts independently of HTTP status.</p></li>
+</ol></div>
       </div>
     </section>
 

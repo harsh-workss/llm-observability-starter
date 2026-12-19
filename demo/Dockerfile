@@ -1,5 +1,6 @@
 
-FROM ghcr.io/astral-sh/uv:python3.11-bookworm-slim
+FROM python:3.12-slim
+RUN pip install --no-cache-dir uv==0.14.0 mcp-grafana==2.10.0
 
 WORKDIR /app
 
@@ -16,4 +17,4 @@ RUN uv sync --frozen --no-dev --package llm-obs-demo
 
 EXPOSE 8000
 
-CMD ["uv", "run", "--frozen", "--no-sync", "uvicorn", "demo.server:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["/app/.venv/bin/uvicorn", "demo.server:app", "--host", "0.0.0.0", "--port", "8000"]

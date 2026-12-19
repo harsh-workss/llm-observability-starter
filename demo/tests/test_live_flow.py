@@ -105,3 +105,42 @@ def test_rag_detects_grounding_and_variant_regression(live_app):
     assert poor["quality"] == "ungrounded" and poor["retrieval_quality"] == "poor"
     assert regressed["quality"] == "ungrounded" and regressed["prompt_version"] == "v2"
     assert regressed["input_tokens"] > healthy["input_tokens"]
+
+
+def test_ask_has_no_retrieval_or_tool(live_app):
+    client, traces, _, _ = live_app
+    response = client.post("/ask", json={"question": "What is a refund?"})
+    assert response.json()["retrieved_documents"] == 0
+    assert response.json()["quality"] == "not applicable"
+    assert client.get("/refunds").json() == []
+    assert not {"rag.retrieve", "mcp.http.call"} & {s.name for s in traces.get_finished_spans()}
+
+
+@pytest.mark.parametrize("mode,timeout,expected", [
+    ("guarded", False, ["ledger_commit"]),
+    ("unguarded", True, ["ledger_commit", "timeout_after_commit", "retry", "ledger_commit"]),
+    ("guarded", True, ["ledger_commit", "timeout_after_commit", "retry", "receipt_reused"]),
+])
+def test_recorded_effects_are_scoped_and_ordered(live_app, mode, timeout, expected):
+    client, _, _, _ = live_app
+    response = client.post("/agent", json={
+        "question": "Please refund my $137.50 purchase.",
+        "refund_mode": mode, "timeout_after_commit": timeout,
+    })
+    assert response.status_code == 200
+    run = client.get("/requests").json()[0]
+    assert run["id"] == response.headers["X-Run-ID"]
+    assert run["trace"] == response.headers["X-Trace-ID"]
+    assert "Please refund" not in str(run)
+    assert run["evaluation"]["expected_minor"] == 13750
+    events = run["events"]
+    assert [e["event"] for e in events if e["event"] in {
+        "ledger_commit", "receipt_reused", "timeout_after_commit", "retry"
+    }] == expected
+    keys = [e["key"] for e in events if e["event"] == "tool_call"]
+    assert len(keys) == 1 + timeout
+    assert len(set(keys)) == len(run["evaluation"]["payments"]) == expected.count("ledger_commit")
+    assert [e["event"] for e in events[-2:]] == ["evaluate", "response"]
+    if "receipt_reused" in expected:
+        assert len({e["receipt"] for e in events if "receipt" in e}) == 1
+    assert client.post("/requests/unknown/investigate").status_code == 404

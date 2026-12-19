@@ -1,8 +1,22 @@
 # EvalGuard
 
-EvalGuard traces support requests through retrieval, model inference, HTTP tools, and a synthetic refund ledger. The operator console compares unguarded and guarded refunds, runs matched prompts, and shows independent quality and payment verdicts.
+A refund tool can commit a payment, time out, and commit a second payment on retry. EvalGuard compares the intended refund to SQLite receipts independently of the HTTP response and model text.
 
-Run `docker compose up --build -d` and open `http://localhost:8000/`. If Docker cannot build the app image, the [handoff](HANDOFF.md) includes an app-only command and the latest verification status. The other sections below document the upstream starter.
+## Start here
+
+Copy `.env.example` to `.env`. For Groq Cloud set `LLM_MODE=groq` and `GROQ_API_KEY` in that local file. Mock mode supports offline inference after the initial build.
+
+```sh
+docker compose up -d --build
+```
+
+Open [Refund verification](http://localhost:8000/) and choose **Compare retries**. Select **Inspect DUPLICATE** to replay the recorded commit, timeout and retry. Open [Grafana](http://localhost:3000/d/evalguard) for service metrics, logs and alerts.
+
+Read the [second laptop setup and two-minute walkthrough](docs/OPERATOR.md) for prerequisites, scopes, testing and fallback commands. See [handoff](HANDOFF.md) for verification limits.
+
+## Original starter reference
+
+The following upstream documentation describes the starter. Use the operator guide above for EvalGuard.
 
 A lightweight, self-hosted observability starter kit for LLM applications. Monitor traces, model usage, latency, errors, and AI workflows locally using OpenTelemetry and Grafana.
 

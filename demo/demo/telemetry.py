@@ -3,9 +3,12 @@
 import atexit
 import json
 import os
+from uuid import uuid4
 from collections.abc import Iterator
 from contextlib import contextmanager
+from collections import deque
 from contextvars import ContextVar
+from datetime import datetime, timezone
 from functools import cache
 from time import perf_counter
 from typing import Any
@@ -38,7 +41,22 @@ LOG_FIELDS = frozenset({
     "route", "prompt_version", "model_mode", "verdict", "tool", "attempt", "attempts",
     "refund_mode", "payments", "amount_minor", "currency", "result_count", "http_status",
 })
+recent_requests = deque(maxlen=100)
 route_label = ContextVar("route_label", default="unknown")
+
+
+# Internal HTTP calls share a short-lived recording. Never use caller-supplied
+# trace IDs as map keys, and keep customer text out of the history.
+recording_id = ContextVar("recording_id", default="")
+_recordings: dict[str, list[dict]] = {}
+
+
+def capture(event: str, **data) -> None:
+    events = _recordings.get(recording_id.get())
+    if events is not None:
+        span = trace.get_current_span().get_span_context()
+        events.append({"event": event, "time": datetime.now(timezone.utc).isoformat(),
+                       "span": trace.format_span_id(span.span_id), **data})
 
 
 class Signals:
@@ -71,7 +89,7 @@ class Signals:
                     for verdict in verdicts:
                         self.quality.add(0, {**fields, "check": check, "verdict": verdict})
                 estimate = "modeled_mock" if mode == "mock" else "published_price"
-                if mode == "mock":
+                if mode in {"mock", "groq"}:
                     self.cost_usd.add(0, {**fields, "estimate_type": estimate})
                     self.cost_inr.add(0, {**fields, "estimate_type": estimate})
         for tool in TOOLS:
@@ -168,6 +186,11 @@ class ObservedRoute(APIRoute):
                        if key in request.headers}
             started = perf_counter()
             route_token = route_label.set(route)
+            external = route in ROUTES
+            key = uuid4().hex if external else request.headers.get("x-local-recording", "")
+            token = recording_id.set(key)
+            if external:
+                _recordings[key] = []
             status = 500
             try:
                 with signals.span(
@@ -185,11 +208,18 @@ class ObservedRoute(APIRoute):
                             response = await handler(request)
                         status = response.status_code
                         span_context = span.get_span_context()
+                        if external:
+                            response.headers["X-Run-ID"] = key
                         if span_context.is_valid and route in ROUTES:
                             response.headers["X-Trace-ID"] = trace.format_trace_id(span_context.trace_id)
                         return response
                     except HTTPException as error:
                         status = error.status_code
+                        if external:
+                            error.headers = {
+                                **(error.headers or {}), "X-Run-ID": key,
+                                "X-Trace-ID": trace.format_trace_id(span.get_span_context().trace_id),
+                            }
                         raise
                     except RequestValidationError:
                         status = 422
@@ -197,10 +227,29 @@ class ObservedRoute(APIRoute):
                     finally:
                         span.set_attribute("http.response.status_code", status)
                         if route in ROUTES:
+                            body = json.loads(response.body) if status == 200 else {}
+                            capture("response", status=status)
+                            evaluation = body.get("refund_evaluation") or {}
+                            recent_requests.appendleft({
+                                "time": datetime.now(timezone.utc).isoformat(),
+                                "route": route, "status": status,
+                                "duration_ms": round((perf_counter() - started) * 1000),
+                                "trace": trace.format_trace_id(span.get_span_context().trace_id),
+                                "id": key, "events": list(_recordings[key]),
+                                "refund": evaluation.get("verdict"), "evaluation": evaluation,
+                                "refund_mode": body.get("refund_mode"),
+                                **{key: body.get(key) for key in (
+                                    "quality", "retrieval_quality", "model", "tokens", "ttft_ms",
+                                    "prompt_version", "mcp_calls", "cost_usd", "injected_fault",
+                                )},
+                            })
                             signals.http_duration.record(perf_counter() - started, {
                                 "route": route, "outcome": "error" if status >= 400 else "ok",
                             })
             finally:
+                if external:
+                    _recordings.pop(key, None)
+                recording_id.reset(token)
                 route_label.reset(route_token)
 
         return observed

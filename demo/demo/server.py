@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 
 import httpx
@@ -21,12 +21,14 @@ from opentelemetry import propagate
 from opentelemetry.trace import SpanKind, StatusCode
 from llm_obs.privacy import redact_pii
 
+from . import investigation
 from .groq_inference import groq_model, infer_with_groq
 from .mcp_tools import router as mcp_router
 from .observations import dimensions, record_answer, record_inference, record_retrieval
-from .quality import CASES
-from .refunds import RefundLedger, RefundMode, evaluate_payments, evaluate_refund
-from .telemetry import ObservedRoute, TOOLS, get_signals
+from .quality import CASES, find_case
+from .refunds import DEMO_AMOUNT_MINOR, DEMO_CURRENCY, RefundLedger, RefundMode, evaluate_payments, evaluate_refund
+from .telemetry import (ObservedRoute, TOOLS, capture, get_signals, recent_requests,
+                        recording_id, route_label)
 
 
 # ---------------------------------------------------------
@@ -219,7 +221,7 @@ def construct_prompt(
 
     return (
         "You are a helpful customer support assistant. "
-        "Answer briefly using only the supplied context. "
+        "Use only the supplied context. Include all relevant deadlines, amounts and conditions exactly as written. "
         "If the context does not contain the answer, say so.\n\n"
         f"Context:\n{context}\n\n"
         f"Customer question: {question}"
@@ -262,7 +264,9 @@ async def infer(
 
         # Simulate poor retrieval: irrelevant context must not produce
         # a confident customer-support answer.
-        if "weather forecast" in context:
+        if "general knowledge" in context and "refund" in question:
+            answer = "A refund is the return of money paid for a purchase."
+        elif "weather forecast" in context:
             answer = (
                 "I could not find relevant information in the customer "
                 "support knowledge base to answer that question."
@@ -385,15 +389,25 @@ async def answer_question(
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     signals = get_signals()
     fields = dimensions(version, LLM_MODE)
-    with signals.span("rag.retrieve", fields) as span:
-        started = time.perf_counter()
-        documents = await retrieve(request.question, scenario)
-        span.set_attribute("retrieval.duration_seconds", time.perf_counter() - started)
-        retrieval = record_retrieval(request.question, documents, version, LLM_MODE)
+    general = route_label.get() == "/ask"
+    documents = []
+    retrieval = "not applicable"
+    if not general:
+        with signals.span("rag.retrieve", fields) as span:
+            started = time.perf_counter()
+            documents = await retrieve(request.question, scenario)
+            span.set_attribute("retrieval.duration_seconds", time.perf_counter() - started)
+            retrieval = record_retrieval(request.question, documents, version, LLM_MODE)
+            capture("retrieve", sources=[doc["id"] for doc in documents], verdict=retrieval)
 
     with signals.span("prompt.build", fields) as span:
-        prompt = construct_prompt(request.question, documents, version)
-        if scenario == "v2_regression" and LLM_MODE == "mock" and version == "v2":
+        if general:
+            prompt = ("Answer briefly from general knowledge. Do not invent company policy "
+                      "or claim to have taken action.\n\nCustomer question: " + request.question)
+        else:
+            prompt = construct_prompt(request.question, documents, version)
+        capture("prompt", version=version, characters=len(prompt))
+        if scenario == "v2_regression" and version == "v2":
             prompt = ("Repeat the applicable support policy in detail. " * 190) + prompt
         span.set_attribute("prompt.length_chars", len(prompt))
 
@@ -419,9 +433,23 @@ async def answer_question(
         if scenario == "v2_regression" and version == "v2":
             result["answer"] = "Your request has been processed. Please contact support."
         record_inference(result, version, LLM_MODE, started, FX_USD_INR)
+        capture("inference", model=model, tokens=result.get("tokens"),
+                duration_ms=round((time.perf_counter() - started) * 1000))
+        if retrieval == "poor" and scenario not in {"silent_bad", "v2_regression"}:
+            result["answer"] = "I could not find relevant information in the support policies. Please clarify the request or ask support."
 
-    quality = record_answer(request.question, documents, result["answer"], version, LLM_MODE)
-    return {**result, "quality": quality, "retrieval_quality": retrieval}, documents
+    quality = "not applicable"
+    case = None
+    if not general:
+        quality = record_answer(request.question, documents, result["answer"], version, LLM_MODE)
+        case = find_case(request.question)
+        capture("answer_check", verdict=quality)
+    return {
+        **result, "documents": documents, "quality": quality, "retrieval_quality": retrieval,
+        "expected_source": case.source if case else None,
+        "expected_facts": case.facts if case else (),
+        "sources": [doc["id"] for doc in documents], "injected_fault": scenario,
+    }, documents
 
 
 # ---------------------------------------------------------
@@ -449,8 +477,11 @@ async def execute_mcp_tool(
             propagate.inject(carrier)
             headers = {key: value for key, value in carrier.items()
                        if key in {"traceparent", "tracestate"}}
+            headers["x-local-recording"] = recording_id.get()
+            capture("tool_call", tool=tool_name, key=payload.get("command_key"))
             async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
                 response = await client.post(url, json=payload, headers=headers)
+            capture("tool_response", status=response.status_code)
             span.set_attribute("http.response.status_code", response.status_code)
             if response.is_error:
                 span.set_status(StatusCode.ERROR)
@@ -474,7 +505,7 @@ async def execute_refund(
     operation_id = request.operation_id or uuid4()
     payload = {
         "operation_id": str(operation_id),
-        "command_key": str(operation_id),
+        "command_key": str(uuid5(operation_id, "refund_payment")),
         "timeout_after_commit": request.timeout_after_commit,
     }
     attempts = 1
@@ -492,6 +523,7 @@ async def execute_refund(
             payload["command_key"] = str(uuid4())
         payload["timeout_after_commit"] = False
         with signals.span("refund.attempt", {"mcp.attempt": attempts}):
+            capture("retry", mode=request.refund_mode, key=payload["command_key"])
             signals.evidence("refund_retry", warning=True, **tags, attempt=attempts,
                              refund_mode=request.refund_mode)
             receipt = await execute_mcp_tool("refund_payment", payload)
@@ -503,6 +535,7 @@ async def execute_refund(
             "refund.payment_count": len(evaluation.payments),
             "refund.excess_minor": evaluation.excess_minor,
         })
+        capture("evaluate", verdict=evaluation.verdict, payments=len(evaluation.payments))
         fields = {"refund_mode": request.refund_mode, "verdict": evaluation.verdict}
         signals.refunds.add(1, fields)
         if evaluation.excess_minor:
@@ -512,7 +545,10 @@ async def execute_refund(
         signals.evidence("refund_evaluated", warning=evaluation.verdict != "PASS",
                          **fields, route="/agent", payments=len(evaluation.payments),
                          amount_minor=evaluation.excess_minor, currency="USD", attempts=attempts)
-    return receipt, attempts, {"operation_id": str(operation_id), **asdict(evaluation)}
+    return receipt, attempts, {
+        "operation_id": str(operation_id), "expected_minor": DEMO_AMOUNT_MINOR,
+        "currency": DEMO_CURRENCY, **asdict(evaluation),
+    }
 
 
 # ---------------------------------------------------------
@@ -529,8 +565,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Customer Support AI Demo",
-    description="Offline-first LLM observability workshop application",
+    title="EvalGuard",
+    description="Support inference, refund reconciliation and request diagnostics",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -563,11 +599,26 @@ def refund_history(request: Request, limit: int = Query(30, ge=1, le=100)):
 # Health endpoint
 # ---------------------------------------------------------
 
+@app.get("/requests")
+async def requests_history():
+    return list(recent_requests)
+
+
+@app.post("/requests/{run_id}/investigate")
+async def investigate_run(run_id: str):
+    run = next((row for row in recent_requests if row["id"] == run_id), None)
+    if not run or run["trace"] == "0" * 32:
+        raise HTTPException(404, "No active recording for this trace")
+    return await investigation.investigate(run["trace"], run["time"])
+
+
 @app.get("/health")
 async def health():
     return {
         "status": "healthy",
+        "mcp_configured": investigation.configured(),
         "llm_mode": LLM_MODE,
+        "model_id": groq_model() if LLM_MODE == "groq" else LLM_MODE,
         "chaos_profile": ACTIVE_CHAOS_PROFILE,
     }
 
@@ -578,8 +629,8 @@ async def health():
 
 def request_settings(request: AskRequest) -> tuple[str, str | None]:
     scenario = request.scenario or ACTIVE_CHAOS_PROFILE
-    if scenario and LLM_MODE != "mock":
-        raise HTTPException(409, "Chaos scenarios require mock mode")
+    if scenario and LLM_MODE not in {"mock", "groq"}:
+        raise HTTPException(409, "Fault injection requires mock or Groq mode")
     if scenario == "rate_limit":
         raise HTTPException(429, "Simulated rate limit")
     if request.prompt_version == "v2" or scenario == "v2_regression":
@@ -602,10 +653,9 @@ async def ask(request: AskRequest):
 @app.post("/rag")
 async def rag(request: AskRequest):
     version, scenario = request_settings(request)
-    result, documents = await answer_question(request, version, scenario)
+    result, _ = await answer_question(request, version, scenario)
     return {
         **result,
-        "sources": [document["id"] for document in documents],
         "prompt_version": version,
     }
 # ---------------------------------------------------------
@@ -618,8 +668,8 @@ async def agent(
     http_request: Request,
 ):
     version, scenario = request_settings(request)
-    if request.refund_mode and LLM_MODE != "mock":
-        raise HTTPException(status_code=409, detail="Synthetic refund scenarios require mock mode")
+    if request.refund_mode and LLM_MODE not in {"mock", "groq"}:
+        raise HTTPException(status_code=409, detail="Refunds require mock or Groq mode")
     result, _ = await answer_question(request, version, scenario)
 
     if request.refund_mode:
@@ -633,6 +683,7 @@ async def agent(
             "mcp_calls": attempts,
             "prompt_version": version,
             "refund_evaluation": evaluation,
+            "refund_mode": request.refund_mode,
         }
 
     question_lower = request.question.lower()
