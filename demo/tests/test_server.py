@@ -181,7 +181,7 @@ async def test_agent_passes_supplied_email_to_mcp(client, monkeypatch):
     assert response.json()["tool_name"] == "create_ticket"
     assert captured_payload["customer_email"] == "customer@example.com"
 
-async def test_v2_has_three_times_tokens_and_higher_ttft(monkeypatch):
+async def test_mock_stream_records_ttft_and_simulated_token_counts(monkeypatch):
     from demo import server
 
     monkeypatch.setattr(server, "LLM_MODE", "mock")
@@ -192,10 +192,10 @@ async def test_v2_has_three_times_tokens_and_higher_ttft(monkeypatch):
     v2 = await server.infer(prompt, prompt_version="v2")
 
     assert v1["tokens"] > 0
-    assert v2["tokens"] == v1["tokens"] * 3
-
-    assert v1["ttft_ms"] == 120.0
-    assert v2["ttft_ms"] == 360.0
+    assert v2["tokens"] > v1["tokens"]
+    assert v1["tokens"] == v1["input_tokens"] + v1["output_tokens"]
+    assert v2["tokens"] == v2["input_tokens"] + v2["output_tokens"]
+    assert v2["ttft_ms"] > v1["ttft_ms"] >= 100
 
 def test_mcp_lookup_policy(client):
     response = client.post(

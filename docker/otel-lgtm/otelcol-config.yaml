@@ -24,14 +24,52 @@ extensions:
 
 processors:
   batch:
-
-  # ATTENDEE TODO:
-  # Add a tail_sampling processor here.
-  # Experiment with sampling policies to retain important traces.
-
-  # ATTENDEE TODO:
-  # Add PII redaction processors here.
-  # Protect sensitive information in trace and log attributes.
+  tail_sampling:
+    decision_wait: 12s
+    num_traces: 3000
+    expected_new_traces_per_sec: 30
+    decision_cache:
+      sampled_cache_size: 6000
+      non_sampled_cache_size: 6000
+    policies:
+      - name: errors
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: slow_requests
+        type: latency
+        latency:
+          threshold_ms: 1500
+      - name: poor_retrieval
+        type: string_attribute
+        string_attribute:
+          key: evalguard.retrieval.verdict
+          values: [poor]
+      - name: poor_answers
+        type: string_attribute
+        string_attribute:
+          key: evalguard.answer.verdict
+          values: [empty, ungrounded]
+      - name: incorrect_refunds
+        type: string_attribute
+        string_attribute:
+          key: evalguard.refund.verdict
+          values: [DUPLICATE, MISSING, INCORRECT_PAYMENT]
+      - name: retry_loops
+        type: numeric_attribute
+        numeric_attribute:
+          key: mcp.attempt_count
+          min_value: 3
+      - name: high_cost
+        type: ottl_condition
+        ottl_condition:
+          error_mode: ignore
+          span:
+            - 'attributes["evalguard.estimated_cost_usd"] != nil and attributes["evalguard.estimated_cost_usd"] >= 0.0002'
+      - name: routine_traffic
+        type: probabilistic
+        probabilistic:
+          sampling_percentage: 20
 
 exporters:
   otlp_http/metrics:
@@ -66,12 +104,9 @@ exporters:
 service:
   extensions: [health_check]
   pipelines:
-    # ATTENDEE TODO:
-    # Experiment with tail-based sampling by adding your
-    # tail_sampling processor before batch.
     traces:
       receivers: [otlp]
-      processors: [batch]
+      processors: [tail_sampling, batch]
       exporters: [otlp_http/traces]
 
     metrics:
@@ -79,9 +114,6 @@ service:
       processors: [batch]
       exporters: [otlp_http/metrics]
 
-    # ATTENDEE TODO:
-    # Add a PII redaction processor before batch.
-    # Consider sensitive fields such as email, phone and PAN.
     logs:
       receivers: [otlp]
       processors: [batch]

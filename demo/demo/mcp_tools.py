@@ -12,8 +12,9 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from .refunds import CommandConflict, DEMO_AMOUNT_MINOR, DEMO_CURRENCY
+from .telemetry import ObservedRoute, get_signals
 
-router = APIRouter(prefix="/mcp/tools", tags=["MCP Tools"])
+router = APIRouter(prefix="/mcp/tools", tags=["MCP Tools"], route_class=ObservedRoute)
 
 
 # -------------------------------------------------------------------
@@ -91,14 +92,24 @@ class RefundCommand(BaseModel):
 @router.post("/refund_payment")
 def refund_payment(command: RefundCommand, request: Request) -> dict[str, Any]:
     ledger = request.app.state.refund_ledger
-    try:
-        payment, created = ledger.commit(
-            str(command.command_key), str(command.operation_id), DEMO_AMOUNT_MINOR, DEMO_CURRENCY
-        )
-    except CommandConflict:
-        raise HTTPException(status_code=409, detail="Conflicting synthetic refund command") from None
-    if created and command.timeout_after_commit:
-        raise HTTPException(status_code=504, detail="Injected deadline after payment commit")
+    signals = get_signals()
+    with signals.span("mcp.tool.execute", {"mcp.tool.name": "refund_payment"}) as tool_span:
+        with signals.span("refund.ledger.write") as write_span:
+            try:
+                payment, created = ledger.commit(
+                    str(command.command_key), str(command.operation_id),
+                    DEMO_AMOUNT_MINOR, DEMO_CURRENCY,
+                )
+            except CommandConflict:
+                raise HTTPException(409, "Conflicting synthetic refund command") from None
+            write_span.add_event("ledger.commit" if created else "ledger.receipt_reused", {
+                "refund.amount_minor": payment.amount_minor, "refund.currency": payment.currency,
+            })
+        if created and command.timeout_after_commit:
+            tool_span.add_event("refund.timeout_after_commit")
+            signals.evidence("refund_timeout", warning=True, tool="refund_payment",
+                             amount_minor=payment.amount_minor, currency=payment.currency)
+            raise HTTPException(504, "Injected deadline after payment commit")
     return {**asdict(payment), "receipt_reused": not created}
 
 

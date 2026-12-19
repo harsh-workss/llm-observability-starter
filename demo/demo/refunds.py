@@ -83,6 +83,23 @@ class RefundLedger:
             )
             return tuple(Payment(*row) for row in rows)
 
+    def recent_operations(self, limit: int) -> dict[str, tuple[Payment, ...]]:
+        with closing(sqlite3.connect(self.path)) as connection:
+            payments_by_operation: dict[str, list[Payment]] = {}
+            for row in connection.execute("""
+                WITH recent AS (
+                    SELECT operation_id, MAX(rowid) AS last_payment
+                    FROM refund_payments GROUP BY operation_id
+                    ORDER BY last_payment DESC LIMIT ?
+                )
+                SELECT receipt, payment.operation_id, amount_minor, currency
+                FROM recent JOIN refund_payments AS payment USING (operation_id)
+                ORDER BY recent.last_payment DESC, payment.rowid
+            """, (limit,)):
+                payment = Payment(*row)
+                payments_by_operation.setdefault(payment.operation_id, []).append(payment)
+            return {operation: tuple(payments) for operation, payments in payments_by_operation.items()}
+
 
 def evaluate_refund(
     ledger: RefundLedger,
@@ -90,7 +107,14 @@ def evaluate_refund(
     expected_minor: int = DEMO_AMOUNT_MINOR,
     currency: str = DEMO_CURRENCY,
 ) -> RefundEvaluation:
-    payments = ledger.payments_for(operation_id)
+    return evaluate_payments(ledger.payments_for(operation_id), expected_minor, currency)
+
+
+def evaluate_payments(
+    payments: tuple[Payment, ...],
+    expected_minor: int = DEMO_AMOUNT_MINOR,
+    currency: str = DEMO_CURRENCY,
+) -> RefundEvaluation:
     total_minor = sum(payment.amount_minor for payment in payments if payment.currency == currency)
     excess_minor = max(0, total_minor - expected_minor)
     if not payments:

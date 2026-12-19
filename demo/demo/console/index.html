@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111316">
+  <title>EvalGuard · Support observability</title>
+  <link rel="stylesheet" href="/console/style.css">
+  <script defer src="/console/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#workbench">Skip to workbench</a>
+  <aside class="sidebar">
+    <a class="brand" href="#workbench"><span class="brand-mark" aria-hidden="true">E</span> EvalGuard</a>
+    <nav aria-label="Workbench sections">
+      <a href="#workbench" aria-current="location">Refund replay</a>
+      <a href="#support">Support lab</a>
+      <a href="#ledger">Ledger history</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <a id="grafana-nav" href="http://localhost:3000/d/evalguard" target="_blank" rel="noopener">Grafana ↗</a>
+      <a href="/docs">API reference ↗</a>
+      <p>Neuralogs · Track 4</p>
+    </div>
+  </aside>
+  <main>
+    <header class="masthead">
+      <div>
+        <p class="eyebrow">Support observability</p>
+        <h1>Refund investigation</h1>
+        <p>Follow a request from the support agent to the payment ledger.</p>
+      </div>
+      <div class="status"><span id="health-dot"></span><span id="health-label">Checking API</span></div>
+    </header>
+
+    <section id="workbench" aria-labelledby="replay-heading">
+      <div class="section-title">
+        <h2 id="replay-heading">Replay a refund</h2>
+        <button class="primary" id="run-both" type="button">Run both scenarios</button>
+      </div>
+      <div class="replay-grid">
+        <article class="card">
+          <div class="card-top"><p class="eyebrow">Unguarded retry</p><span id="unguarded-verdict" class="pill">Ready</span></div>
+          <h3>Retry with a new key</h3>
+          <p>A timeout follows the first $137.50 commit. The retry can create a second payment.</p>
+          <div class="result" id="unguarded-result" aria-live="polite"></div>
+          <button class="secondary" id="run-unguarded" type="button">Run unguarded</button>
+        </article>
+        <article class="card">
+          <div class="card-top"><p class="eyebrow">Guarded retry</p><span id="guarded-verdict" class="pill">Ready</span></div>
+          <h3>Retry with the same key</h3>
+          <p>The same timeout occurs. The tool looks up the key and returns the original receipt.</p>
+          <div class="result" id="guarded-result" aria-live="polite"></div>
+          <button class="secondary" id="run-guarded" type="button">Run guarded</button>
+        </article>
+      </div>
+      <p class="message" id="refund-message" role="status"></p>
+    </section>
+
+    <section id="support" aria-labelledby="support-heading">
+      <div class="section-title"><h2 id="support-heading">Support lab</h2></div>
+      <div class="card support-card">
+        <form id="support-form">
+          <label for="fixture">Sample question</label>
+          <select id="fixture"><option value="">Choose a support fixture</option></select>
+          <label for="question">Question</label>
+          <textarea id="question" rows="3" required maxlength="2000">Can I get a refund for my recent purchase?</textarea>
+          <div class="form-grid">
+            <div><label for="route">Workflow</label><select id="route">
+              <option value="/rag">RAG lookup</option><option value="/agent">Agent with tools</option><option value="/ask">Ask</option>
+            </select></div>
+            <div><label for="version">Prompt</label><select id="version"><option>v1</option><option>v2</option></select></div>
+            <div><label for="fault">Scenario</label><select id="fault">
+              <option value="">Healthy</option><option value="poor_retrieval">Poor retrieval</option>
+              <option value="silent_bad">Silent empty answer</option><option value="v2_regression">v2 regression</option>
+              <option value="mcp_retry_loop">MCP retry loop</option><option value="slow_rag">Slow retrieval</option>
+              <option value="rate_limit">Rate limit</option>
+            </select></div>
+          </div>
+          <div class="actions"><button class="primary" id="send-question" type="submit">Run query</button>
+            <button class="secondary" id="compare-prompts" type="button">Compare v1 and v2</button></div>
+        </form>
+        <div id="support-result" class="support-result" aria-live="polite"><p>Results will show retrieval quality, answer quality, and model usage.</p></div>
+      </div>
+    </section>
+
+    <section id="ledger" aria-labelledby="ledger-heading">
+      <div class="section-title"><h2 id="ledger-heading">Ledger history</h2>
+        <button class="secondary" id="refresh-ledger" type="button">Refresh</button></div>
+      <div class="card ledger-card"><div class="table-wrap">
+        <table><thead><tr><th scope="col">Operation</th><th scope="col">Verdict</th><th scope="col">Payments</th><th scope="col">Total</th><th scope="col">Excess</th></tr></thead>
+          <tbody id="ledger-rows"></tbody></table>
+      </div><p id="ledger-message" class="message" role="status"></p></div>
+    </section>
+  </main>
+</body>
+</html>

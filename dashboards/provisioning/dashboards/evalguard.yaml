@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: EvalGuard dashboards
+    folder: EvalGuard
+    type: file
+    updateIntervalSeconds: 15
+    options:
+      path: /evalguard/dashboards

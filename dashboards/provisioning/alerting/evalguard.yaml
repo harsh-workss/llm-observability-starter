@@ -1,0 +1,191 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: EvalGuard demo thresholds
+    folder: EvalGuard
+    interval: 15s
+    rules:
+      - uid: evalguard-silent-failure
+        title: Silent HTTP 200 outcome failure
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 300
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: >-
+                ((sum(increase(evalguard_refund_evaluations_total{verdict!="PASS"}[5m])) + sum(increase(evalguard_quality_evaluations_total{check="answer",verdict="empty"}[5m]))) > bool 0.5) or vector(0)
+              instant: true
+              range: false
+              refId: A
+              intervalMs: 5000
+              maxDataPoints: 60
+          - &threshold
+            refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              type: threshold
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.5]
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                    params: []
+                  type: query
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          __dashboardUid__: evalguard
+          __panelId__: "16"
+          summary: A payment or answer evaluator detected an incorrect outcome after a successful HTTP response.
+          description: Open the verdict logs, follow the trace, and replay the refund with the stable operation key.
+          runbook_url: http://localhost:8000/#workbench
+        labels:
+          severity: critical
+          service: evalguard
+      - uid: evalguard-poor-retrieval
+        title: Poor retrieval on support questions
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 300
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: >-
+                ((sum(increase(evalguard_quality_evaluations_total{route="/rag",check="retrieval",verdict="poor"}[5m])) > bool 1.5) and on() (sum(increase(evalguard_quality_evaluations_total{route="/rag",check="retrieval"}[5m])) >= 2)) or vector(0)
+              instant: true
+              range: false
+              refId: A
+              intervalMs: 5000
+              maxDataPoints: 60
+          - *threshold
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          __dashboardUid__: evalguard
+          __panelId__: "11"
+          summary: At least two RAG requests in five minutes failed the reference-document check.
+          description: Look up retrieval_evaluated in Loki and inspect the retrieval span and source count.
+          runbook_url: http://localhost:8000/#workbench
+        labels:
+          severity: warning
+          service: evalguard
+      - uid: evalguard-mcp-loop
+        title: MCP retry loop
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 300
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: >-
+                (sum(increase(evalguard_mcp_retry_loops_total[5m])) > bool 0.5) or vector(0)
+              instant: true
+              range: false
+              refId: A
+              intervalMs: 5000
+              maxDataPoints: 60
+          - *threshold
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          __dashboardUid__: evalguard
+          __panelId__: "12"
+          summary: A single agent request issued at least three HTTP tool attempts.
+          description: Follow mcp_retry_loop to the Tempo waterfall and inspect the attempt count and upstream status.
+          runbook_url: http://localhost:8000/#workbench
+        labels:
+          severity: warning
+          service: evalguard
+      - uid: evalguard-v2-regression
+        title: v2 prompt cost or quality regression
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 300
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: >-
+                ((
+                  clamp_max(
+                    (
+                      sum(increase(evalguard_quality_evaluations_total{route="/rag",check="answer",prompt_version="v2",verdict=~"empty|ungrounded"}[5m]))
+                      / sum(increase(evalguard_quality_evaluations_total{route="/rag",check="answer",prompt_version="v2",verdict!="unscored"}[5m]))
+                      - sum(increase(evalguard_quality_evaluations_total{route="/rag",check="answer",prompt_version="v1",verdict=~"empty|ungrounded"}[5m]))
+                      / sum(increase(evalguard_quality_evaluations_total{route="/rag",check="answer",prompt_version="v1",verdict!="unscored"}[5m]))
+                      > bool 0.2
+                    )
+                    +
+                    (
+                      (
+                        sum(increase(evalguard_estimated_cost_usd_total{route="/rag",prompt_version="v2",model_mode="mock"}[5m]))
+                        / sum(increase(evalguard_quality_evaluations_total{route="/rag",check="answer",prompt_version="v2",verdict!="unscored"}[5m]))
+                      )
+                      > bool 3 *
+                      (
+                        sum(increase(evalguard_estimated_cost_usd_total{route="/rag",prompt_version="v1",model_mode="mock"}[5m]))
+                        / sum(increase(evalguard_quality_evaluations_total{route="/rag",check="answer",prompt_version="v1",verdict!="unscored"}[5m]))
+                      )
+                    ), 1
+                  )
+                ) and on() (sum(increase(evalguard_quality_evaluations_total{route="/rag",check="answer",prompt_version="v1",verdict!="unscored"}[5m])) >= 3)
+                  and on() (sum(increase(evalguard_quality_evaluations_total{route="/rag",check="answer",prompt_version="v2",verdict!="unscored"}[5m])) >= 3)) or vector(0)
+              instant: true
+              range: false
+              refId: A
+              intervalMs: 5000
+              maxDataPoints: 60
+          - *threshold
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          __dashboardUid__: evalguard
+          __panelId__: "10"
+          summary: With at least three evaluated fixtures per variant, v2 failure rate increased by over 20 points or modeled mock cost exceeded three times v1.
+          description: Compare matched fixture requests in the dashboard and open a failed v2 evidence log.
+          runbook_url: http://localhost:8000/#workbench
+        labels:
+          severity: warning
+          service: evalguard

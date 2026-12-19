@@ -1,0 +1,860 @@
+{
+  "title": "EvalGuard | Support Observability",
+  "uid": "evalguard",
+  "schemaVersion": 40,
+  "version": 1,
+  "editable": true,
+  "timezone": "browser",
+  "refresh": "10s",
+  "tags": [
+    "evalguard",
+    "track-4"
+  ],
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "EvalGuard console",
+      "type": "link",
+      "url": "http://localhost:8000/",
+      "targetBlank": true
+    }
+  ],
+  "panels": [
+    {
+      "type": "row",
+      "title": "Business correctness",
+      "id": 100,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 1,
+      "title": "Refund evaluations",
+      "type": "timeseries",
+      "description": "Independent outcomes from committed SQLite payments over the last 5 minutes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (verdict, refund_mode) (increase(evalguard_refund_evaluations_total[5m]))",
+          "legendFormat": "{{verdict}} · {{refund_mode}}",
+          "refId": "A",
+          "range": true,
+          "exemplar": false
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Duplicate refunds and guard suppressions",
+      "type": "timeseries",
+      "description": "The guarded retry returns the original receipt after its simulated deadline.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(evalguard_refund_evaluations_total{verdict=\"DUPLICATE\"}[5m]))",
+          "legendFormat": "Duplicate",
+          "refId": "A",
+          "range": true,
+          "exemplar": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(evalguard_refund_guard_suppressions_total[5m]))",
+          "legendFormat": "Suppressed",
+          "refId": "B",
+          "range": true,
+          "exemplar": false
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Excess synthetic refunds",
+      "type": "timeseries",
+      "description": "Rolling excess paid in USD from the synthetic ledger.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(evalguard_refund_excess_minor_total{currency=\"USD\"}[5m])) / 100",
+          "legendFormat": "Synthetic excess",
+          "refId": "A",
+          "range": true,
+          "exemplar": false
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Requests and model inference",
+      "id": 107,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 4,
+      "title": "Request and error rates",
+      "type": "timeseries",
+      "description": "HTTP 4xx and 5xx count as request errors. The correctness panels show business and quality failures.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (route,outcome) (rate(evalguard_http_duration_seconds_count[2m]))",
+          "legendFormat": "{{route}} · {{outcome}}",
+          "refId": "A",
+          "range": true,
+          "exemplar": false
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Request latency",
+      "type": "timeseries",
+      "description": "Select an exemplar for a trace, preferably a fault retained by the tail sampler.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 8,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (le,route) (rate(evalguard_http_duration_seconds_bucket[2m])))",
+          "legendFormat": "p95 {{route}}",
+          "refId": "A",
+          "range": true,
+          "exemplar": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.99, sum by (le,route) (rate(evalguard_http_duration_seconds_bucket[2m])))",
+          "legendFormat": "p99 {{route}}",
+          "refId": "B",
+          "range": true,
+          "exemplar": false
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Model latency and TTFT",
+      "type": "timeseries",
+      "description": "TTFT measures the first visible mock or Groq content chunk. Non-streaming providers have no TTFT series.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 8,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (le, model_mode, prompt_version) (rate(evalguard_inference_duration_seconds_bucket{outcome=\"ok\"}[2m])))",
+          "legendFormat": "p95 inference · {{model_mode}} {{prompt_version}}",
+          "refId": "A",
+          "range": true,
+          "exemplar": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (le, model_mode, prompt_version) (rate(evalguard_ttft_seconds_bucket[2m])))",
+          "legendFormat": "p95 first chunk · {{model_mode}} {{prompt_version}}",
+          "refId": "B",
+          "range": true,
+          "exemplar": false
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Model tokens",
+      "type": "timeseries",
+      "description": "Token counts come from the provider when supplied. Mock counts are simulated.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (direction,source,prompt_version) (increase(evalguard_tokens_total[5m]))",
+          "legendFormat": "{{prompt_version}} {{source}} {{direction}}",
+          "refId": "A",
+          "range": true,
+          "exemplar": false
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Estimated inference cost · USD",
+      "type": "timeseries",
+      "description": "Modeled mock pricing is a calibration reference. Provider estimates use published token rates.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 15,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (prompt_version,estimate_type) (increase(evalguard_estimated_cost_usd_total[5m]))",
+          "legendFormat": "{{prompt_version}} · {{estimate_type}}",
+          "refId": "A",
+          "range": true,
+          "exemplar": false
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Estimated inference cost · INR",
+      "type": "timeseries",
+      "description": "Demo FX defaults to 85 INR per USD and is configurable.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 15,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyINR"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (prompt_version,estimate_type) (increase(evalguard_estimated_cost_inr_total[5m]))",
+          "legendFormat": "{{prompt_version}} · {{estimate_type}}",
+          "refId": "A",
+          "range": true,
+          "exemplar": false
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Retrieval, response, and tools",
+      "id": 122,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 10,
+      "title": "Prompt quality and sample volume",
+      "type": "timeseries",
+      "description": "Use matched fixture questions to compare v1 and v2. Counts exclude unscored answers.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (prompt_version,verdict) (increase(evalguard_quality_evaluations_total{route=\"/rag\",check=\"answer\",verdict!=\"unscored\"}[5m]))",
+          "legendFormat": "{{prompt_version}} · {{verdict}}",
+          "refId": "A",
+          "range": true,
+          "exemplar": false
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "RAG retrieval quality",
+      "type": "timeseries",
+      "description": "Poor retrieval means the reference document is absent or no known support source was returned.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 23,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (prompt_version,verdict) (increase(evalguard_quality_evaluations_total{route=\"/rag\",check=\"retrieval\"}[5m]))",
+          "legendFormat": "{{prompt_version}} · {{verdict}}",
+          "refId": "A",
+          "range": true,
+          "exemplar": false
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "MCP requests, retries, and loops",
+      "type": "timeseries",
+      "description": "Each outbound HTTP attempt is timed separately. The demo retains traces with three or more tool attempts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 23,
+        "w": 8,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (tool,outcome) (rate(evalguard_mcp_duration_seconds_count[2m]))",
+          "legendFormat": "{{tool}} · {{outcome}}",
+          "refId": "A",
+          "range": true,
+          "exemplar": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (tool) (rate(evalguard_mcp_retries_total[2m]))",
+          "legendFormat": "Retries · {{tool}}",
+          "refId": "B",
+          "range": true,
+          "exemplar": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (tool) (rate(evalguard_mcp_retry_loops_total[2m]))",
+          "legendFormat": "Loops · {{tool}}",
+          "refId": "C",
+          "range": true,
+          "exemplar": false
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "MCP latency p95",
+      "type": "timeseries",
+      "description": "The HTTP duration includes the request and response at the tool boundary.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (tool,le) (rate(evalguard_mcp_duration_seconds_bucket[2m])))",
+          "legendFormat": "{{tool}}",
+          "refId": "A",
+          "range": true,
+          "exemplar": true
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "title": "Correct refund SLI",
+      "type": "timeseries",
+      "description": "Objective is at least 99% correctly completed synthetic refunds during the rolling 30-minute demo window.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 30,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(evalguard_refund_evaluations_total{verdict=\"PASS\"}[30m])) / (sum(increase(evalguard_refund_evaluations_total[30m])) > 0)",
+          "legendFormat": "Observed",
+          "refId": "A",
+          "range": true,
+          "exemplar": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "vector(0.99)",
+          "legendFormat": "Target",
+          "refId": "B",
+          "range": true,
+          "exemplar": false
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "title": "Grounded RAG SLI",
+      "type": "timeseries",
+      "description": "Objective is at least 95% grounded answers for evaluated fixtures during the rolling 30-minute window.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 30,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(evalguard_quality_evaluations_total{route=\"/rag\",check=\"answer\",verdict=\"pass\"}[30m])) / (sum(increase(evalguard_quality_evaluations_total{route=\"/rag\",check=\"answer\",verdict!=\"unscored\"}[30m])) > 0)",
+          "legendFormat": "Observed",
+          "refId": "A",
+          "range": true,
+          "exemplar": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "vector(0.95)",
+          "legendFormat": "Target",
+          "refId": "B",
+          "range": true,
+          "exemplar": false
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Incident investigation",
+      "id": 136,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 16,
+      "type": "logs",
+      "title": "Evidence logs and Tempo links",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 16,
+        "h": 9
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "editorMode": "code",
+          "queryType": "range",
+          "expr": "{service_name=\"customer-support-demo\"} | json | event=~\"refund_evaluated|refund_timeout|refund_retry|answer_evaluated|retrieval_evaluated|mcp_retry_loop\""
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "alertlist",
+      "title": "Local alert states",
+      "gridPos": {
+        "x": 16,
+        "y": 37,
+        "w": 8,
+        "h": 9
+      },
+      "options": {
+        "showInactive": true,
+        "showPending": true,
+        "showAlerting": true,
+        "showNormal": true,
+        "showNoData": true,
+        "maxItems": 12
+      }
+    }
+  ]
+}
