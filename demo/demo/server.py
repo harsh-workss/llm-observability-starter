@@ -5,17 +5,21 @@ import os
 import re
 import time
 from contextlib import asynccontextmanager
+from dataclasses import asdict
+from pathlib import Path
 from typing import Any
+from uuid import UUID, uuid4
 
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from opentelemetry import trace
 from llm_obs import configure
 
 from .mcp_tools import router as mcp_router
+from .refunds import RefundLedger, RefundMode, evaluate_refund
 
 
 # ---------------------------------------------------------
@@ -92,6 +96,9 @@ class AskRequest(BaseModel):
 class AgentRequest(AskRequest):
     customer_email: str | None = None
     issue: str = "Customer needs help with a billing question"
+    refund_mode: RefundMode | None = None
+    operation_id: UUID | None = None
+    timeout_after_commit: bool = False
 
 
 class ChaosRequest(BaseModel):
@@ -357,6 +364,7 @@ async def execute_mcp_tool(
         "lookup_policy",
         "lookup_pricing",
         "create_ticket",
+        "refund_payment",
     }
 
     if tool_name not in allowed_tools:
@@ -376,6 +384,31 @@ async def execute_mcp_tool(
     return response.json()
 
 
+async def execute_refund(
+    request: AgentRequest, ledger: RefundLedger
+) -> tuple[dict[str, Any], int, dict[str, Any]]:
+    operation_id = request.operation_id or uuid4()
+    payload = {
+        "operation_id": str(operation_id),
+        "command_key": str(operation_id),
+        "timeout_after_commit": request.timeout_after_commit,
+    }
+    attempts = 1
+    try:
+        receipt = await execute_mcp_tool("refund_payment", payload)
+    except HTTPException as error:
+        if error.status_code != 504:
+            raise
+        attempts += 1
+        if request.refund_mode == "unguarded":
+            payload["command_key"] = str(uuid4())
+        payload["timeout_after_commit"] = False
+        receipt = await execute_mcp_tool("refund_payment", payload)
+
+    evaluation = evaluate_refund(ledger, str(operation_id))
+    return receipt, attempts, {"operation_id": str(operation_id), **asdict(evaluation)}
+
+
 # ---------------------------------------------------------
 # FastAPI application
 # ---------------------------------------------------------
@@ -386,6 +419,9 @@ async def lifespan(app: FastAPI):
     configure(
         service_name="customer-support-demo",
         otlp_endpoint=OTLP_ENDPOINT,
+    )
+    app.state.refund_ledger = RefundLedger(
+        Path(os.getenv("EVALGUARD_LEDGER", "data/refunds.sqlite3"))
     )
     yield
 
@@ -504,6 +540,7 @@ async def rag(request: AskRequest):
 @app.post("/agent")
 async def agent(
     request: AgentRequest,
+    http_request: Request,
     traceparent: str | None = Header(default=None),
 ):
     if ACTIVE_CHAOS_PROFILE == "rate_limit":
@@ -524,6 +561,21 @@ async def agent(
     )
 
     result = await infer(prompt, effective_prompt_version)
+
+    if request.refund_mode:
+        if LLM_MODE != "mock":
+            raise HTTPException(status_code=409, detail="Synthetic refund scenarios require mock mode")
+        tool_result, attempts, evaluation = await execute_refund(
+            request, http_request.app.state.refund_ledger
+        )
+        return {
+            **result,
+            "tool_name": "refund_payment",
+            "tool_result": tool_result,
+            "mcp_calls": attempts,
+            "prompt_version": effective_prompt_version,
+            "refund_evaluation": evaluation,
+        }
 
     question_lower = request.question.lower()
 

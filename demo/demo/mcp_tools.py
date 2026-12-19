@@ -5,10 +5,13 @@ These endpoints simulate a separate tool service. The agent will call
 them over HTTP so attendees can implement traceparent propagation.
 """
 import uuid
+from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
+
+from .refunds import CommandConflict, DEMO_AMOUNT_MINOR, DEMO_CURRENCY
 
 router = APIRouter(prefix="/mcp/tools", tags=["MCP Tools"])
 
@@ -77,6 +80,26 @@ class TicketRequest(BaseModel):
     customer_email: str
     issue: str = Field(min_length=1)
     priority: str = "normal"
+
+
+class RefundCommand(BaseModel):
+    operation_id: uuid.UUID
+    command_key: uuid.UUID
+    timeout_after_commit: bool = False
+
+
+@router.post("/refund_payment")
+def refund_payment(command: RefundCommand, request: Request) -> dict[str, Any]:
+    ledger = request.app.state.refund_ledger
+    try:
+        payment, created = ledger.commit(
+            str(command.command_key), str(command.operation_id), DEMO_AMOUNT_MINOR, DEMO_CURRENCY
+        )
+    except CommandConflict:
+        raise HTTPException(status_code=409, detail="Conflicting synthetic refund command") from None
+    if created and command.timeout_after_commit:
+        raise HTTPException(status_code=504, detail="Injected deadline after payment commit")
+    return {**asdict(payment), "receipt_reused": not created}
 
 
 @router.post("/lookup_policy")
