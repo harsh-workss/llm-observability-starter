@@ -9,7 +9,7 @@ from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk.resources import SERVICE_NAME, Resource
 from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter
 
 
 def _shutdown_provider(provider: TracerProvider) -> None:
@@ -25,6 +25,7 @@ def configure(
     otlp_endpoint: str = "http://localhost:4317",
     *,
     install_global: bool = True,
+    exporter: SpanExporter | None = None,
 ) -> trace.Tracer:
     """Set up a TracerProvider with a batching OTLP exporter and return a Tracer.
 
@@ -34,7 +35,8 @@ def configure(
     resource = Resource.create({SERVICE_NAME: service_name})
     provider = TracerProvider(resource=resource)
 
-    exporter = OTLPSpanExporter(endpoint=otlp_endpoint, insecure=otlp_endpoint.startswith("http://"))
+    if exporter is None:
+        exporter = OTLPSpanExporter(endpoint=otlp_endpoint, insecure=otlp_endpoint.startswith("http://"))
     provider.add_span_processor(BatchSpanProcessor(exporter))
 
     if install_global:

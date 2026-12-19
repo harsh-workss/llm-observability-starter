@@ -2,6 +2,8 @@
 
 Use [the current setup and presentation guide](docs/OPERATOR.md) on the target laptop. The prior notes below describe an earlier snapshot and a different workstation.
 
+- Use [the submission checklist](docs/SUBMISSION.md) for the organizer form and Grafana Cloud setup. The host app can export OTLP/HTTP to Grafana Cloud when the stack’s connection variables are present in the ignored `.env`. The metrics-only judging dashboard can be exported as an importable JSON file or imported privately with a Grafana Editor token.
+
 - This revision adds live Groq refund controls, isolated normal and retry runs, actual HTTP and SQLite event recordings, read-only replay, scoped comparison, a separate ASK path, reference evidence, native Grafana summary panels and official Grafana MCP queries.
 - Verified 66 Python tests with external OTLP disabled, Compose configuration parsing, script syntax and a fixture-backed Chrome check of final comparison, replay and responsive navigation. Earlier live Groq checks covered a support question and refund flows before the final replay changes.
 - Still verify the image build, provisioning, collector compatibility, exemplars, redaction in stored telemetry, alert firing and recovery, sampling savings and real MCP results together on the target machine. No production readiness or end-to-end stack validation is claimed.

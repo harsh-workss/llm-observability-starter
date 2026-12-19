@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from functools import cache
 from time import perf_counter
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -20,6 +21,9 @@ from opentelemetry import context, metrics, propagate, trace
 from opentelemetry.logs import SeverityNumber
 from opentelemetry.exporter.otlp.proto.grpc.log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
+from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter as HttpLogExporter
+from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter as HttpMetricExporter
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter as HttpSpanExporter
 from opentelemetry.sdk.logs import LoggerProvider
 from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.metrics import MeterProvider
@@ -142,18 +146,45 @@ class Signals:
         )
 
 
+def http_otlp_endpoints() -> dict[str, str] | None:
+    if os.getenv("OTEL_EXPORTER_OTLP_PROTOCOL") != "http/protobuf":
+        return None
+
+    base = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "").strip().rstrip("/")
+    endpoints = {}
+    for signal in ("traces", "metrics", "logs"):
+        configured = os.getenv(f"OTEL_EXPORTER_OTLP_{signal.upper()}_ENDPOINT", "").strip()
+        endpoint = configured or (f"{base}/v1/{signal}" if base else "")
+        url = urlsplit(endpoint)
+        loopback = url.hostname in {"localhost", "127.0.0.1", "::1"}
+        if not url.hostname or url.username or url.query or url.fragment or (
+            url.scheme != "https" and not (url.scheme == "http" and loopback)
+        ):
+            raise ValueError(f"Set a valid OTLP HTTP endpoint for {signal} in .env")
+        endpoints[signal] = endpoint
+    return endpoints
+
 @cache
 def get_signals() -> Signals:
     endpoint = os.getenv("OTLP_ENDPOINT", "http://localhost:4317")
-    if not endpoint:
+    http_endpoints = http_otlp_endpoints()
+    if not endpoint and not http_endpoints:
         return Signals(metrics.NoOpMeter(SCOPE), trace.NoOpTracer())
 
     service_name = os.getenv("LLM_OBS_SERVICE_NAME", "customer-support-demo")
     resource = Resource.create({"service.name": service_name})
-    tracer = configure(service_name, endpoint, install_global=False)
+    if http_endpoints:
+        tracer = configure(service_name, install_global=False,
+                           exporter=HttpSpanExporter(endpoint=http_endpoints["traces"]))
+        metric_exporter = HttpMetricExporter(endpoint=http_endpoints["metrics"])
+        log_exporter = HttpLogExporter(endpoint=http_endpoints["logs"])
+    else:
+        insecure = endpoint.startswith("http://")
+        tracer = configure(service_name, endpoint, install_global=False)
+        metric_exporter = OTLPMetricExporter(endpoint=endpoint, insecure=insecure)
+        log_exporter = OTLPLogExporter(endpoint=endpoint, insecure=insecure)
     metric_reader = PeriodicExportingMetricReader(
-        OTLPMetricExporter(endpoint=endpoint, insecure=endpoint.startswith("http://")),
-        export_interval_millis=5_000,
+        metric_exporter, export_interval_millis=5_000,
     )
     meter_provider = MeterProvider(
         resource=resource,
@@ -165,9 +196,7 @@ def get_signals() -> Signals:
         )],
     )
     logger_provider = LoggerProvider(resource=resource, shutdown_on_exit=False)
-    logger_provider.add_log_record_processor(BatchLogRecordProcessor(
-        OTLPLogExporter(endpoint=endpoint, insecure=endpoint.startswith("http://"))
-    ))
+    logger_provider.add_log_record_processor(BatchLogRecordProcessor(log_exporter))
     atexit.register(logger_provider.shutdown)
     return Signals(meter_provider.get_meter(SCOPE), tracer, logger_provider.get_logger(SCOPE))
 
