@@ -5,13 +5,16 @@ datasources:
     type: prometheus
     uid: prometheus
     url: http://127.0.0.1:9090
+    isDefault: true
     editable: true
     jsonData:
-      timeInterval: 15s
+      timeInterval: 5s
       exemplarTraceIdDestinations:
         - name: trace_id
           datasourceUid: tempo
           urlDisplayLabel: "Trace: $${__value.raw}"
+        - name: traceID
+          datasourceUid: tempo
 
   - name: Tempo
     type: tempo
@@ -22,7 +25,7 @@ datasources:
       tracesToLogsV2:
         customQuery: true
         datasourceUid: loki
-        query: '{$${__tags}} | trace_id = "$${__trace.traceId}"'
+        query: '{service_name="customer-support-demo"} | json | trace_id = "$${__trace.traceId}"'
         tags:
           - key: service.name
             value: service_name
@@ -43,8 +46,7 @@ datasources:
     jsonData:
       derivedFields:
         - name: trace_id
-          matcherType: label
-          matcherRegex: trace_id
+          matcherRegex: '"trace_id":\s*"([0-9a-f]{32})"'
           url: "$${__value.raw}"
           datasourceUid: tempo
           urlDisplayLabel: "Trace: $${__value.raw}"

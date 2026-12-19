@@ -23,6 +23,8 @@ def _shutdown_provider(provider: TracerProvider) -> None:
 def configure(
     service_name: str = "llm-app",
     otlp_endpoint: str = "http://localhost:4317",
+    *,
+    install_global: bool = True,
 ) -> trace.Tracer:
     """Set up a TracerProvider with a batching OTLP exporter and return a Tracer.
 
@@ -32,13 +34,14 @@ def configure(
     resource = Resource.create({SERVICE_NAME: service_name})
     provider = TracerProvider(resource=resource)
 
-    exporter = OTLPSpanExporter(endpoint=otlp_endpoint, insecure=True)
+    exporter = OTLPSpanExporter(endpoint=otlp_endpoint, insecure=otlp_endpoint.startswith("http://"))
     provider.add_span_processor(BatchSpanProcessor(exporter))
 
-    trace.set_tracer_provider(provider)
+    if install_global:
+        trace.set_tracer_provider(provider)
     atexit.register(_shutdown_provider, provider)
 
-    return trace.get_tracer(
+    return provider.get_tracer(
         "llm_obs",
         schema_url="https://opentelemetry.io/schemas/1.24.0",
     )

@@ -8,6 +8,9 @@ from __future__ import annotations
 
 # {model_id: {input: $/1M, output: $/1M}}
 _PRICING: dict[str, dict[str, float]] = {
+    # Groq Cloud developer plan estimates (see https://console.groq.com/docs/models).
+    "openai/gpt-oss-20b": {"input": 0.17, "output": 0.36},
+    "openai/gpt-oss-120b": {"input": 0.33, "output": 0.71},
     # OpenAI
     "gpt-4o": {"input": 2.50, "output": 10.00},
     "gpt-4o-2024-11-20": {"input": 2.50, "output": 10.00},

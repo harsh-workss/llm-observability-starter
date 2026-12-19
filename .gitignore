@@ -16,6 +16,7 @@ dist/
 
 # Docker volumes (local dev data)
 .docker/
+/data/
 
 # IDE
 .vscode/settings.json

@@ -1,0 +1,50 @@
+[
+  {
+    "question": "Can I get a refund for my recent purchase?",
+    "intent": "check_refund_policy",
+    "source": "refund-policy",
+    "facts": ["30 days", "business days"]
+  },
+  {
+    "question": "What is the refund policy for a purchase?",
+    "intent": "check_refund_policy",
+    "source": "refund-policy",
+    "facts": ["30 days", "business days"]
+  },
+  {
+    "question": "How soon will billing support respond to a duplicate charge or failed payment?",
+    "intent": "payment_issue",
+    "source": "billing-sla",
+    "facts": ["24 business hours"]
+  },
+  {
+    "question": "What is the billing support response time for billing queries?",
+    "intent": "payment_issue",
+    "source": "billing-sla",
+    "facts": ["24 business hours"]
+  },
+  {
+    "question": "When can I request an escalation for my unresolved support ticket?",
+    "intent": "contact_human_agent",
+    "source": "ticket-escalation",
+    "facts": ["unresolved"]
+  },
+  {
+    "question": "How does ticket escalation help with an unresolved support issue?",
+    "intent": "contact_human_agent",
+    "source": "ticket-escalation",
+    "facts": ["unresolved"]
+  },
+  {
+    "question": "What is the monthly price of your Basic and Pro plans?",
+    "intent": "compare_subscription_plans",
+    "source": "pricing-tiers",
+    "facts": ["$19", "$49"]
+  },
+  {
+    "question": "How much do the Basic and Pro pricing tiers cost per month?",
+    "intent": "compare_subscription_plans",
+    "source": "pricing-tiers",
+    "facts": ["$19", "$49"]
+  }
+]

@@ -1,4 +1,8 @@
-# LLM Observability Starter Kit
+# EvalGuard
+
+EvalGuard traces support requests through retrieval, model inference, HTTP tools, and a synthetic refund ledger. The operator console compares unguarded and guarded refunds, runs matched prompts, and shows independent quality and payment verdicts.
+
+Run `docker compose up --build -d` and open `http://localhost:8000/`. If Docker cannot build the app image, the [handoff](HANDOFF.md) includes an app-only command and the latest verification status. The other sections below document the upstream starter.
 
 A lightweight, self-hosted observability starter kit for LLM applications. Monitor traces, model usage, latency, errors, and AI workflows locally using OpenTelemetry and Grafana.
 
@@ -51,6 +55,8 @@ cd llm-observability-starter
 ```bash
 cp .env.example .env
 ```
+
+For live inference, set `LLM_MODE=groq` and `GROQ_API_KEY` in the ignored `.env` file or your shell. `GROQ_MODEL` defaults to `openai/gpt-oss-20b`. Groq streams the answer internally so the API can report the time to the first visible chunk and provider token usage when available. Use mock mode for the reproducible synthetic refund scenario. [Groq text generation](https://console.groq.com/docs/text-chat)
 
 ### 3. Start the stack
 

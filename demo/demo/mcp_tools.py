@@ -5,12 +5,16 @@ These endpoints simulate a separate tool service. The agent will call
 them over HTTP so attendees can implement traceparent propagation.
 """
 import uuid
+from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-router = APIRouter(prefix="/mcp/tools", tags=["MCP Tools"])
+from .refunds import CommandConflict, DEMO_AMOUNT_MINOR, DEMO_CURRENCY
+from .telemetry import ObservedRoute, get_signals
+
+router = APIRouter(prefix="/mcp/tools", tags=["MCP Tools"], route_class=ObservedRoute)
 
 
 # -------------------------------------------------------------------
@@ -77,6 +81,36 @@ class TicketRequest(BaseModel):
     customer_email: str
     issue: str = Field(min_length=1)
     priority: str = "normal"
+
+
+class RefundCommand(BaseModel):
+    operation_id: uuid.UUID
+    command_key: uuid.UUID
+    timeout_after_commit: bool = False
+
+
+@router.post("/refund_payment")
+def refund_payment(command: RefundCommand, request: Request) -> dict[str, Any]:
+    ledger = request.app.state.refund_ledger
+    signals = get_signals()
+    with signals.span("mcp.tool.execute", {"mcp.tool.name": "refund_payment"}) as tool_span:
+        with signals.span("refund.ledger.write") as write_span:
+            try:
+                payment, created = ledger.commit(
+                    str(command.command_key), str(command.operation_id),
+                    DEMO_AMOUNT_MINOR, DEMO_CURRENCY,
+                )
+            except CommandConflict:
+                raise HTTPException(409, "Conflicting synthetic refund command") from None
+            write_span.add_event("ledger.commit" if created else "ledger.receipt_reused", {
+                "refund.amount_minor": payment.amount_minor, "refund.currency": payment.currency,
+            })
+        if created and command.timeout_after_commit:
+            tool_span.add_event("refund.timeout_after_commit")
+            signals.evidence("refund_timeout", warning=True, tool="refund_payment",
+                             amount_minor=payment.amount_minor, currency=payment.currency)
+            raise HTTPException(504, "Injected deadline after payment commit")
+    return {**asdict(payment), "receipt_reused": not created}
 
 
 @router.post("/lookup_policy")

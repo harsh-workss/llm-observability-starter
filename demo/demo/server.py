@@ -5,17 +5,28 @@ import os
 import re
 import time
 from contextlib import asynccontextmanager
-from typing import Any
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any, Literal
+from uuid import UUID, uuid4
 
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from opentelemetry import trace
-from llm_obs import configure
+from opentelemetry import propagate
+from opentelemetry.trace import SpanKind, StatusCode
+from llm_obs.privacy import redact_pii
 
+from .groq_inference import groq_model, infer_with_groq
 from .mcp_tools import router as mcp_router
+from .observations import dimensions, record_answer, record_inference, record_retrieval
+from .quality import CASES
+from .refunds import RefundLedger, RefundMode, evaluate_payments, evaluate_refund
+from .telemetry import ObservedRoute, TOOLS, get_signals
 
 
 # ---------------------------------------------------------
@@ -24,11 +35,9 @@ from .mcp_tools import router as mcp_router
 
 LLM_MODE = os.getenv("LLM_MODE", "mock").lower()
 MCP_BASE_URL = os.getenv("MCP_BASE_URL", "http://127.0.0.1:8000")
-OTLP_ENDPOINT = os.getenv("OTLP_ENDPOINT", "http://localhost:4317")
+FX_USD_INR = float(os.getenv("EVALGUARD_USD_INR", "85"))
 
 ACTIVE_CHAOS_PROFILE: str | None = None
-
-tracer = trace.get_tracer("customer-support-demo")
 
 
 # ---------------------------------------------------------
@@ -87,11 +96,17 @@ class AskRequest(BaseModel):
     email: str = "alex@example.com"
     phone: str = "+91-9876543210"
     pan: str = "ABCDE1234F"
+    scenario: Literal[
+        "slow_rag", "poor_retrieval", "rate_limit", "mcp_retry_loop", "silent_bad", "v2_regression"
+    ] | None = None
 
 
 class AgentRequest(AskRequest):
     customer_email: str | None = None
     issue: str = "Customer needs help with a billing question"
+    refund_mode: RefundMode | None = None
+    operation_id: UUID | None = None
+    timeout_after_commit: bool = False
 
 
 class ChaosRequest(BaseModel):
@@ -143,16 +158,13 @@ def cosine_similarity(
 # Pipeline stage 1: Retrieve
 # ---------------------------------------------------------
 
-async def retrieve(question: str) -> list[dict[str, str]]:
+async def retrieve(question: str, scenario: str | None = None) -> list[dict[str, str]]:
     """Retrieve relevant customer-support documents."""
 
-    # TODO(attendee): Add an OpenTelemetry span around retrieval.
-    # TODO(attendee): Record retrieval duration and result count.
-
-    if ACTIVE_CHAOS_PROFILE == "slow_rag":
+    if scenario == "slow_rag":
         await asyncio.sleep(2.1)
 
-    if ACTIVE_CHAOS_PROFILE == "poor_retrieval":
+    if scenario == "poor_retrieval":
         return [
             {
                 "id": "irrelevant-document",
@@ -190,9 +202,6 @@ def construct_prompt(
 ) -> str:
     """Build the prompt using retrieved knowledge-base content."""
 
-    # TODO(attendee): Add a span around prompt construction.
-    # TODO(attendee): Capture prompt version and prompt length.
-
     context = "\n".join(
         f"{document['title']}: {document['content']}"
         for document in documents
@@ -225,38 +234,56 @@ async def infer(
     prompt: str,
     prompt_version: str = "v1",
 ) -> dict[str, Any]:
-    """Generate an answer using mock, Ollama, or OpenAI mode."""
+    """Generate an answer using mock, Groq, Ollama, or OpenAI mode."""
 
-    start_time = time.perf_counter()
+    if LLM_MODE == "groq":
+        completion = await infer_with_groq(prompt)
+        return {
+            "answer": completion.answer,
+            "tokens": (
+                completion.input_tokens + completion.output_tokens
+                if completion.input_tokens is not None and completion.output_tokens is not None
+                else None
+            ),
+            "input_tokens": completion.input_tokens,
+            "output_tokens": completion.output_tokens,
+            "ttft_ms": completion.ttft_ms,
+            "model": "groq",
+            "model_id": completion.model,
+            "finish_reason": completion.finish_reason,
+        }
 
-    
+    ttft_ms = None
+    finish_reason = None
     if LLM_MODE == "mock":
-        prompt_lower = prompt.lower()
+        context, _, question = prompt.lower().rpartition("\n\ncustomer question: ")
+        if not question:
+            question = prompt.lower()
 
         # Simulate poor retrieval: irrelevant context must not produce
         # a confident customer-support answer.
-        if "weather forecast" in prompt_lower:
+        if "weather forecast" in context:
             answer = (
                 "I could not find relevant information in the customer "
                 "support knowledge base to answer that question."
             )
-        elif "refund" in prompt_lower and "refund policy" in prompt_lower:
+        elif "refund" in question and "refund policy" in context:
             answer = (
                 "Refund requests can be submitted within 30 days of "
                 "purchase. Approved refunds are returned within "
                 "5-7 business days."
             )
-        elif "billing" in prompt_lower or "payment" in prompt_lower:
+        elif ("billing" in question or "payment" in question) and "billing support" in context:
             answer = (
                 "Billing queries receive an initial response within "
                 "24 business hours. Duplicate charges are high priority."
             )
-        elif "pricing" in prompt_lower or "price" in prompt_lower:
+        elif "pric" in question and "pricing tiers" in context:
             answer = (
                 "Our Basic plan costs $19/month, Pro costs $49/month, "
                 "and Enterprise pricing is custom."
             )
-        elif "escalat" in prompt_lower:
+        elif "escalat" in question and "ticket escalation" in context:
             answer = (
                 "You can request ticket escalation if your issue "
                 "remains unresolved. Critical payment and account "
@@ -268,23 +295,26 @@ async def infer(
                 "support knowledge base to answer that question."
             )
 
-        # Simulated time-to-first-token for offline observability exercises.
-        simulated_ttft_ms = 120.0 if prompt_version == "v1" else 360.0
-
-        await asyncio.sleep(simulated_ttft_ms / 1000)
-
-        token_count = max(1, len(prompt.split()) // 2 + len(answer.split()))
-
         if prompt_version == "v2":
-            token_count *= 3
-
+            answer = f"{answer} This summarizes the relevant customer support policy. {answer}"
+        started = time.perf_counter()
+        parts = []
+        async for chunk in mock_stream(answer, prompt_version):
+            if not parts:
+                ttft_ms = (time.perf_counter() - started) * 1000
+            parts.append(chunk)
+        answer = "".join(parts)
+        input_tokens, output_tokens = len(prompt.split()), len(answer.split())
+        finish_reason = "stop"
+        model = "mock-support"
 
     elif LLM_MODE == "ollama":
+        model = os.getenv("OLLAMA_MODEL", "llama3.2")
         async with httpx.AsyncClient(timeout=60) as client:
             response = await client.post(
                 os.getenv("OLLAMA_URL", "http://localhost:11434/api/generate"),
                 json={
-                    "model": os.getenv("OLLAMA_MODEL", "llama3.2"),
+                    "model": model,
                     "prompt": prompt,
                     "stream": False,
                 },
@@ -293,10 +323,12 @@ async def infer(
             result = response.json()
 
         answer = result.get("response", "")
-        token_count = result.get("eval_count", 0)
+        input_tokens, output_tokens = result.get("prompt_eval_count"), result.get("eval_count")
+        finish_reason = result.get("done_reason")
 
     elif LLM_MODE == "openai":
         api_key = os.getenv("OPENAI_API_KEY")
+        model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 
         if not api_key:
             raise HTTPException(
@@ -309,34 +341,87 @@ async def infer(
                 "https://api.openai.com/v1/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},
                 json={
-                    "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
-                    "messages": [{"role": "user", "content": prompt}],
+                    "model": model,
+                    "messages": [{"role": "user", "content": redact_pii(prompt)}],
                 },
             )
             response.raise_for_status()
             result = response.json()
 
         answer = result["choices"][0]["message"]["content"]
-        token_count = result.get("usage", {}).get("total_tokens", 0)
+        usage = result.get("usage") or {}
+        input_tokens, output_tokens = usage.get("prompt_tokens"), usage.get("completion_tokens")
+        finish_reason = result["choices"][0].get("finish_reason")
 
     else:
         raise HTTPException(
             status_code=500,
-            detail=f"Unsupported LLM_MODE: {LLM_MODE}",
+            detail="Unsupported LLM_MODE",
         )
-
-    elapsed_ms = (time.perf_counter() - start_time) * 1000
 
     return {
         "answer": answer,
-        "tokens": token_count,
-        "ttft_ms": (
-            simulated_ttft_ms
-            if LLM_MODE == "mock"
-            else round(elapsed_ms, 2)
-        ),
+        "tokens": (input_tokens + output_tokens
+                   if input_tokens is not None and output_tokens is not None else None),
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "ttft_ms": ttft_ms,
         "model": LLM_MODE,
+        "model_id": model,
+        "finish_reason": finish_reason,
     }
+
+
+async def mock_stream(answer: str, version: str):
+    first, separator, rest = answer.partition(" ")
+    await asyncio.sleep(0.12 if version == "v1" else 0.36)
+    yield first
+    await asyncio.sleep(0.02)
+    yield separator + rest
+
+
+async def answer_question(
+    request: AskRequest, version: str, scenario: str | None
+) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    signals = get_signals()
+    fields = dimensions(version, LLM_MODE)
+    with signals.span("rag.retrieve", fields) as span:
+        started = time.perf_counter()
+        documents = await retrieve(request.question, scenario)
+        span.set_attribute("retrieval.duration_seconds", time.perf_counter() - started)
+        retrieval = record_retrieval(request.question, documents, version, LLM_MODE)
+
+    with signals.span("prompt.build", fields) as span:
+        prompt = construct_prompt(request.question, documents, version)
+        if scenario == "v2_regression" and LLM_MODE == "mock" and version == "v2":
+            prompt = ("Repeat the applicable support policy in detail. " * 190) + prompt
+        span.set_attribute("prompt.length_chars", len(prompt))
+
+    model = {
+        "mock": "mock-support", "groq": groq_model(),
+        "ollama": os.getenv("OLLAMA_MODEL", "llama3.2"),
+        "openai": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+    }.get(LLM_MODE, "unknown")
+    with signals.span("chat " + fields["model_mode"], {
+        **fields, "gen_ai.operation.name": "chat", "gen_ai.provider.name": fields["model_mode"],
+        "gen_ai.request.model": redact_pii(model),
+    }, kind=SpanKind.CLIENT):
+        started = time.perf_counter()
+        try:
+            result = await infer(prompt, version)
+        except Exception:
+            signals.inference_duration.record(
+                time.perf_counter() - started, {**fields, "outcome": "error"}
+            )
+            raise
+        if scenario == "silent_bad":
+            result["answer"] = ""
+        if scenario == "v2_regression" and version == "v2":
+            result["answer"] = "Your request has been processed. Please contact support."
+        record_inference(result, version, LLM_MODE, started, FX_USD_INR)
+
+    quality = record_answer(request.question, documents, result["answer"], version, LLM_MODE)
+    return {**result, "quality": quality, "retrieval_quality": retrieval}, documents
 
 
 # ---------------------------------------------------------
@@ -346,34 +431,88 @@ async def infer(
 async def execute_mcp_tool(
     tool_name: str,
     payload: dict[str, Any],
-    incoming_traceparent: str | None = None,
 ) -> dict[str, Any]:
     """Call the local MCP-style HTTP tool router."""
 
-    # TODO(attendee): Propagate traceparent across this HTTP boundary.
-    # TODO(attendee): Add a span for the outbound MCP tool call.
-
-    allowed_tools = {
-        "lookup_policy",
-        "lookup_pricing",
-        "create_ticket",
-    }
-
-    if tool_name not in allowed_tools:
+    if tool_name not in TOOLS:
         raise HTTPException(status_code=400, detail="Unknown MCP tool")
 
     url = f"{MCP_BASE_URL}/mcp/tools/{tool_name}"
+    signals = get_signals()
+    with signals.span("mcp.http.call", {
+        "mcp.tool.name": tool_name, "http.request.method": "POST",
+    }, kind=SpanKind.CLIENT) as span:
+        started = time.perf_counter()
+        outcome = "error"
+        try:
+            carrier: dict[str, str] = {}
+            propagate.inject(carrier)
+            headers = {key: value for key, value in carrier.items()
+                       if key in {"traceparent", "tracestate"}}
+            async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
+                response = await client.post(url, json=payload, headers=headers)
+            span.set_attribute("http.response.status_code", response.status_code)
+            if response.is_error:
+                span.set_status(StatusCode.ERROR)
+                raise HTTPException(response.status_code, "MCP tool request failed")
+            result = response.json()
+            outcome = "ok"
+            return result
+        except httpx.TimeoutException:
+            raise HTTPException(504, "MCP tool request timed out") from None
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(502, "MCP tool request failed") from None
+        finally:
+            signals.mcp_duration.record(
+                time.perf_counter() - started, {"tool": tool_name, "outcome": outcome}
+            )
 
-    async with httpx.AsyncClient(timeout=10) as client:
-        response = await client.post(url, json=payload)
 
-    if response.is_error:
-        raise HTTPException(
-            status_code=response.status_code,
-            detail="MCP tool request failed",
-        )
+async def execute_refund(
+    request: AgentRequest, ledger: RefundLedger
+) -> tuple[dict[str, Any], int, dict[str, Any]]:
+    operation_id = request.operation_id or uuid4()
+    payload = {
+        "operation_id": str(operation_id),
+        "command_key": str(operation_id),
+        "timeout_after_commit": request.timeout_after_commit,
+    }
+    attempts = 1
+    signals = get_signals()
+    tags = {"tool": "refund_payment"}
+    try:
+        with signals.span("refund.attempt", {"mcp.attempt": attempts}):
+            receipt = await execute_mcp_tool("refund_payment", payload)
+    except HTTPException as error:
+        if error.status_code != 504:
+            raise
+        attempts += 1
+        signals.mcp_retries.add(1, tags)
+        if request.refund_mode == "unguarded":
+            payload["command_key"] = str(uuid4())
+        payload["timeout_after_commit"] = False
+        with signals.span("refund.attempt", {"mcp.attempt": attempts}):
+            signals.evidence("refund_retry", warning=True, **tags, attempt=attempts,
+                             refund_mode=request.refund_mode)
+            receipt = await execute_mcp_tool("refund_payment", payload)
 
-    return response.json()
+    with signals.span("refund.evaluate") as span:
+        evaluation = evaluate_refund(ledger, str(operation_id))
+        span.set_attributes({
+            "evalguard.refund.verdict": evaluation.verdict,
+            "refund.payment_count": len(evaluation.payments),
+            "refund.excess_minor": evaluation.excess_minor,
+        })
+        fields = {"refund_mode": request.refund_mode, "verdict": evaluation.verdict}
+        signals.refunds.add(1, fields)
+        if evaluation.excess_minor:
+            signals.excess_minor.add(evaluation.excess_minor, {"currency": "USD"})
+        if receipt["receipt_reused"] and attempts > 1:
+            signals.suppressed.add(1, tags)
+        signals.evidence("refund_evaluated", warning=evaluation.verdict != "PASS",
+                         **fields, route="/agent", payments=len(evaluation.payments),
+                         amount_minor=evaluation.excess_minor, currency="USD", attempts=attempts)
+    return receipt, attempts, {"operation_id": str(operation_id), **asdict(evaluation)}
 
 
 # ---------------------------------------------------------
@@ -382,10 +521,9 @@ async def execute_mcp_tool(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Minimal tracing setup for the /ask example.
-    configure(
-        service_name="customer-support-demo",
-        otlp_endpoint=OTLP_ENDPOINT,
+    get_signals().seed_counters(LLM_MODE)
+    app.state.refund_ledger = RefundLedger(
+        Path(os.getenv("EVALGUARD_LEDGER", "data/refunds.sqlite3"))
     )
     yield
 
@@ -397,7 +535,28 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.router.route_class = ObservedRoute
 app.include_router(mcp_router)
+CONSOLE_FILES = Path(__file__).with_name("console")
+app.mount("/console", StaticFiles(directory=CONSOLE_FILES), name="console")
+
+
+@app.get("/", include_in_schema=False)
+async def console():
+    return FileResponse(CONSOLE_FILES / "index.html")
+
+
+@app.get("/fixtures")
+def fixtures():
+    return [{"question": case.question, "intent": case.intent, "expected_source": case.source}
+            for case in CASES]
+
+
+@app.get("/refunds")
+def refund_history(request: Request, limit: int = Query(30, ge=1, le=100)):
+    ledger = request.app.state.refund_ledger
+    return [{"operation_id": operation_id, **asdict(evaluate_payments(payments))}
+            for operation_id, payments in ledger.recent_operations(limit).items()]
 
 
 # ---------------------------------------------------------
@@ -417,46 +576,23 @@ async def health():
 # Ask endpoint
 # ---------------------------------------------------------
 
+def request_settings(request: AskRequest) -> tuple[str, str | None]:
+    scenario = request.scenario or ACTIVE_CHAOS_PROFILE
+    if scenario and LLM_MODE != "mock":
+        raise HTTPException(409, "Chaos scenarios require mock mode")
+    if scenario == "rate_limit":
+        raise HTTPException(429, "Simulated rate limit")
+    if request.prompt_version == "v2" or scenario == "v2_regression":
+        return "v2", scenario
+    return "v1", scenario
+
+
 @app.post("/ask")
 async def ask(request: AskRequest):
     """Basic customer-support question endpoint."""
-
-    if ACTIVE_CHAOS_PROFILE == "rate_limit":
-        raise HTTPException(status_code=429, detail="Simulated rate limit")
-
-    effective_prompt_version = (
-        "v2" if ACTIVE_CHAOS_PROFILE == "v2_regression"
-        else request.prompt_version
-    )
-
-    # This is intentionally the only endpoint with a starter span.
-    with tracer.start_as_current_span("customer_support.ask") as span:
-        span.set_attribute("http.route", "/ask")
-        span.set_attribute("prompt.version", effective_prompt_version)
-
-        documents = await retrieve(request.question)
-
-        prompt = construct_prompt(
-            request.question,
-            documents,
-            effective_prompt_version,
-        )
-
-        result = await infer(prompt, effective_prompt_version)
-
-        if ACTIVE_CHAOS_PROFILE == "silent_bad":
-            result["answer"] = ""
-
-        if ACTIVE_CHAOS_PROFILE == "v2_regression":
-            result["answer"] = (
-                "Your request has been processed. Please contact support."
-            )
-
-        return {
-            **result,
-            "retrieved_documents": len(documents),
-            "prompt_version": effective_prompt_version,
-        }
+    version, scenario = request_settings(request)
+    result, documents = await answer_question(request, version, scenario)
+    return {**result, "retrieved_documents": len(documents), "prompt_version": version}
 
 
 # ---------------------------------------------------------
@@ -465,37 +601,12 @@ async def ask(request: AskRequest):
 
 @app.post("/rag")
 async def rag(request: AskRequest):
-    if ACTIVE_CHAOS_PROFILE == "rate_limit":
-        raise HTTPException(status_code=429, detail="Simulated rate limit")
-
-    effective_prompt_version = (
-        "v2" if ACTIVE_CHAOS_PROFILE == "v2_regression"
-        else request.prompt_version
-    )
-
-    # TODO(attendee): Instrument retrieval and prompt construction.
-    documents = await retrieve(request.question)
-
-    prompt = construct_prompt(
-        request.question,
-        documents,
-        effective_prompt_version,
-    )
-
-    result = await infer(prompt, effective_prompt_version)
-
-    if ACTIVE_CHAOS_PROFILE == "v2_regression":
-        result["answer"] = (
-            "Your request has been processed. Please contact support."
-        )
-
-    if ACTIVE_CHAOS_PROFILE == "silent_bad":
-        result["answer"] = ""
-
+    version, scenario = request_settings(request)
+    result, documents = await answer_question(request, version, scenario)
     return {
         **result,
         "sources": [document["id"] for document in documents],
-        "prompt_version": effective_prompt_version,
+        "prompt_version": version,
     }
 # ---------------------------------------------------------
 # Agent endpoint
@@ -504,26 +615,25 @@ async def rag(request: AskRequest):
 @app.post("/agent")
 async def agent(
     request: AgentRequest,
-    traceparent: str | None = Header(default=None),
+    http_request: Request,
 ):
-    if ACTIVE_CHAOS_PROFILE == "rate_limit":
-        raise HTTPException(status_code=429, detail="Simulated rate limit")
+    version, scenario = request_settings(request)
+    if request.refund_mode and LLM_MODE != "mock":
+        raise HTTPException(status_code=409, detail="Synthetic refund scenarios require mock mode")
+    result, _ = await answer_question(request, version, scenario)
 
-    effective_prompt_version = (
-        "v2" if ACTIVE_CHAOS_PROFILE == "v2_regression"
-        else request.prompt_version
-    )
-
-    # TODO(attendee): Instrument the agent pipeline.
-    documents = await retrieve(request.question)
-
-    prompt = construct_prompt(
-        request.question,
-        documents,
-        effective_prompt_version,
-    )
-
-    result = await infer(prompt, effective_prompt_version)
+    if request.refund_mode:
+        tool_result, attempts, evaluation = await execute_refund(
+            request, http_request.app.state.refund_ledger
+        )
+        return {
+            **result,
+            "tool_name": "refund_payment",
+            "tool_result": tool_result,
+            "mcp_calls": attempts,
+            "prompt_version": version,
+            "refund_evaluation": evaluation,
+        }
 
     question_lower = request.question.lower()
 
@@ -541,33 +651,25 @@ async def agent(
         tool_name = "lookup_policy"
         tool_payload = {"topic": request.question}
 
-    tool_result = None
-
-    retry_count = (
-        3 if ACTIVE_CHAOS_PROFILE == "mcp_retry_loop" else 1
-    )
-
-    for _ in range(retry_count):
-        tool_result = await execute_mcp_tool(
-            tool_name,
-            tool_payload,
-            incoming_traceparent=traceparent,
-        )
-
-    if ACTIVE_CHAOS_PROFILE == "v2_regression":
-        result["answer"] = (
-            "Your request has been processed. Please contact support."
-        )
-
-    if ACTIVE_CHAOS_PROFILE == "silent_bad":
-        result["answer"] = ""
+    retry_count = 3 if scenario == "mcp_retry_loop" else 1
+    signals = get_signals()
+    with signals.span("mcp.execute", {"mcp.tool.name": tool_name, "mcp.attempt_count": retry_count}):
+        if retry_count >= 3:
+            signals.mcp_retry_loops.add(1, {"tool": tool_name})
+            signals.evidence("mcp_retry_loop", warning=True, route="/agent", tool=tool_name,
+                             attempts=retry_count)
+        for attempt in range(1, retry_count + 1):
+            if attempt > 1:
+                signals.mcp_retries.add(1, {"tool": tool_name})
+            with signals.span("mcp.attempt", {"mcp.attempt": attempt}):
+                tool_result = await execute_mcp_tool(tool_name, tool_payload)
 
     return {
         **result,
         "tool_name": tool_name,
         "tool_result": tool_result,
         "mcp_calls": retry_count,
-        "prompt_version": effective_prompt_version,
+        "prompt_version": version,
     }
 
 
